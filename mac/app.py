@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.9"
+APP_VERSION = "9.10"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -6208,6 +6208,9 @@ function _explainErrorReasonAndFix(rawMsg) {
   }
   if (low.includes("quá tải") || low.includes("rate") || low.includes("quá nhanh") || low.includes("limit") || low.includes("too many")) {
     return { reason: "Bot đang bị quá tải tạm thời", fix: "Đợi 30 giây hoặc tăng 'Nghỉ' lên 8s rồi bấm Tiếp tục / ↻ Tạo lại." };
+  }
+  if (low.includes("locator.click") || low.includes("tải video từ telegram") || low.includes("nút tải video") || low.includes("bong bóng video")) {
+    return { reason: "Telegram Web bị kẹt giao diện lúc bấm tải video", fix: "Bấm 'Cập nhật' lên bản mới nhất hoặc tắt tạm 'Chạy ẩn hoàn toàn' rồi bấm ↻ Tạo lại." };
   }
   if (low.includes("timeout") || low.includes("quá thời gian") || low.includes("chưa nhận được video") || low.includes("chưa trả video") || low.includes("quá lâu")) {
     return { reason: "Bot xử lý lâu hơn thời gian chờ", fix: "Tăng ô 'Chờ' lên 8–10 phút rồi bấm nút ↻ tạo lại dòng này." };

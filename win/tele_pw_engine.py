@@ -593,21 +593,205 @@ _JS_FIND_MEDIA_VIEWER_DOWNLOAD = r"""
 () => {
   const viewer = document.querySelector('.media-viewer-whole');
   if (!viewer) return false;
-  const btns = Array.from(viewer.querySelectorAll('.media-viewer-buttons button, .media-viewer-topbar button'));
+  viewer.querySelectorAll('[data-grok-dl-btn="1"]').forEach(el => el.removeAttribute('data-grok-dl-btn'));
+  const btns = Array.from(viewer.querySelectorAll('.media-viewer-buttons button, .media-viewer-topbar button, .media-viewer-buttons a, .media-viewer-topbar a'));
   for (const b of btns) {
+    const r = b.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
     const cls = (b.className || '').toLowerCase();
-    const title = ((b.getAttribute('title') || '') + ' ' + (b.getAttribute('aria-label') || '')).toLowerCase();
+    const title = ((b.getAttribute('title') || '') + ' ' + (b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('data-i18n') || '')).toLowerCase();
     const inner = (b.innerHTML || '').toLowerCase();
     if (
+      b.hasAttribute('download') ||
       cls.includes('download') ||
       title.includes('download') ||
+      title.includes('save') ||
       title.includes('tải') ||
+      title.includes('lưu') ||
       inner.includes('download') ||
-      b.querySelector('.tgico-download, .icon-download')
+      b.querySelector('.tgico-download, .icon-download, [class*="download"]')
     ) {
       b.setAttribute('data-grok-dl-btn', '1');
       return true;
     }
+  }
+  return false;
+}
+"""
+
+_JS_PREPARE_VIDEO_TARGET = (
+    "(mid) => {\n"
+    + _JS_ACTIVE_CHAT_FN
+    + r"""
+  const root = getActiveChat();
+  const bubble = root.querySelector(`.bubble[data-mid="${mid}"]`) || document.querySelector(`.bubble[data-mid="${mid}"]`);
+  if (!bubble) return { ok: false, reason: 'bubble_not_found' };
+
+  const cands = [
+    bubble.querySelector('.media-container'),
+    bubble.querySelector('.attachment'),
+    bubble.querySelector('video'),
+    bubble.querySelector('.media-video'),
+    bubble.querySelector('.document-container'),
+    bubble.querySelector('.video-play'),
+    bubble
+  ].filter(Boolean);
+
+  let target = bubble;
+  for (const el of cands) {
+    const r = el.getBoundingClientRect();
+    if (r.width >= 24 && r.height >= 24) {
+      target = el;
+      break;
+    }
+  }
+
+  try {
+    target.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  } catch (e) {
+    try { target.scrollIntoView({ block: 'center' }); } catch (e2) {}
+  }
+
+  const r = target.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) {
+    return { ok: false, reason: 'zero_rect' };
+  }
+
+  // Clamp click point strictly inside safe unobscured chat viewport (below sticky topbar, above chat-input)
+  let minY = 76;
+  let maxY = window.innerHeight - 96;
+  let minX = 16;
+  let maxX = window.innerWidth - 16;
+  const topbar = root.querySelector('.chat-info-container, .sidebar-header, .topbar');
+  if (topbar) {
+    const tr = topbar.getBoundingClientRect();
+    if (tr.bottom > minY && tr.bottom < window.innerHeight * 0.4) minY = tr.bottom + 14;
+  }
+  const chatInput = root.querySelector('.chat-input');
+  if (chatInput) {
+    const ir = chatInput.getBoundingClientRect();
+    if (ir.top < maxY && ir.top > window.innerHeight * 0.4) maxY = ir.top - 14;
+  }
+  const colCenter = document.querySelector('#column-center');
+  if (colCenter) {
+    const cr = colCenter.getBoundingClientRect();
+    if (cr.width > 120) {
+      minX = Math.max(minX, cr.left + 14);
+      maxX = Math.min(maxX, cr.right - 14);
+    }
+  }
+
+  const visTop = Math.max(r.top + 8, minY);
+  const visBot = Math.min(r.bottom - 8, maxY);
+  const visLeft = Math.max(r.left + 8, minX);
+  const visRight = Math.min(r.right - 8, maxX);
+
+  const cx = visRight > visLeft ? (visLeft + visRight) / 2 : (r.left + r.width / 2);
+  const cy = visBot > visTop ? (visTop + visBot) / 2 : (r.top + r.height / 2);
+
+  document.querySelectorAll('[data-grok-vid-target="1"]').forEach(el => el.removeAttribute('data-grok-vid-target'));
+  target.setAttribute('data-grok-vid-target', '1');
+
+  const vidEl = bubble.querySelector('video');
+  const videoSrc = vidEl ? (vidEl.currentSrc || vidEl.src || '') : '';
+  return { ok: true, cx: Math.round(cx), cy: Math.round(cy), videoSrc };
+}
+"""
+)
+
+_JS_DISPATCH_CONTEXTMENU = r"""
+([cx, cy]) => {
+  const el = document.querySelector('[data-grok-vid-target="1"]') || document.elementFromPoint(cx, cy);
+  if (!el) return false;
+  const ev = new MouseEvent('contextmenu', {
+    bubbles: true,
+    cancelable: true,
+    view: window,
+    button: 2,
+    buttons: 2,
+    clientX: cx,
+    clientY: cy
+  });
+  el.dispatchEvent(ev);
+  return true;
+}
+"""
+
+_JS_FIND_CONTEXT_DOWNLOAD = r"""
+() => {
+  document.querySelectorAll('[data-grok-ctx-dl="1"]').forEach(el => el.removeAttribute('data-grok-ctx-dl'));
+  const menus = Array.from(document.querySelectorAll('.btn-menu.contextmenu, .btn-menu.active, .btn-menu'));
+  let fallbackBtn = null;
+  for (const m of menus) {
+    const mr = m.getBoundingClientRect();
+    const ms = getComputedStyle(m);
+    if (mr.width <= 0 || mr.height <= 0 || ms.display === 'none' || ms.visibility === 'hidden') continue;
+    const items = Array.from(m.querySelectorAll('.btn-menu-item, button, a'));
+    for (const it of items) {
+      const r = it.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      const txt = (it.innerText || it.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const cls = (it.className || '').toLowerCase();
+      const inner = (it.innerHTML || '').toLowerCase();
+      const hasDlIcon = Boolean(it.querySelector('.tgico-download, .icon-download, [class*="download"]')) || cls.includes('download') || inner.includes('download');
+      const isDlText = txt === 'download' || txt.startsWith('download') || txt.includes('tải xuống') || txt.includes('tải về') || txt.includes('tải video') || txt === 'tải' || txt.includes('save video') || txt.includes('save as');
+      if (hasDlIcon || isDlText) {
+        it.setAttribute('data-grok-ctx-dl', '1');
+        return true;
+      }
+      if (!fallbackBtn && (txt.includes('download') || (txt.includes('tải') && !txt.includes('tải lại')))) {
+        fallbackBtn = it;
+      }
+    }
+  }
+  if (fallbackBtn) {
+    fallbackBtn.setAttribute('data-grok-ctx-dl', '1');
+    return true;
+  }
+  return false;
+}
+"""
+
+_JS_EXTRACT_VIDEO_SRC = r"""
+(mid) => {
+  const viewerVid = document.querySelector('.media-viewer-whole video');
+  if (viewerVid) {
+    const s = viewerVid.currentSrc || viewerVid.src || '';
+    if (s && (s.startsWith('blob:') || s.includes('stream/') || s.startsWith('http'))) return s;
+  }
+  const b = document.querySelector(`.bubble[data-mid="${mid}"]`);
+  if (b) {
+    const v = b.querySelector('video');
+    if (v) {
+      const s = v.currentSrc || v.src || '';
+      if (s && (s.startsWith('blob:') || s.includes('stream/') || s.startsWith('http'))) return s;
+    }
+  }
+  return '';
+}
+"""
+
+_JS_TRIGGER_DIRECT_DOWNLOAD = r"""
+([src, fname]) => {
+  if (!src) return false;
+  const a = document.createElement('a');
+  a.href = src;
+  a.download = fname || 'grok_video.mp4';
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { try { a.remove(); } catch (e) {} }, 1500);
+  return true;
+}
+"""
+
+_JS_CLOSE_MEDIA_VIEWER = r"""
+() => {
+  const viewer = document.querySelector('.media-viewer-whole');
+  if (!viewer) return true;
+  const closeBtn = viewer.querySelector('.media-viewer-close, button[title*="Close" i], button[aria-label*="Close" i]');
+  if (closeBtn) {
+    try { closeBtn.click(); } catch (e) {}
   }
   return false;
 }
@@ -1956,76 +2140,173 @@ class TelegramPlaywrightQueue:
 
         return ("timeout", 0, f"Hết giờ chờ ({self._timeout_sec}s)")
 
+    def _close_media_viewer_hard(self) -> None:
+        """Reliably close Telegram Web K media viewer & stale menus (even in headless/background mode)."""
+        page = self._page
+        for _ in range(3):
+            try:
+                has_viewer = page.locator(".media-viewer-whole").count() > 0
+                has_menu = page.locator(".btn-menu.contextmenu:visible, .btn-menu.active:visible").count() > 0
+                if not has_viewer and not has_menu:
+                    break
+                if has_viewer:
+                    page.evaluate(_JS_CLOSE_MEDIA_VIEWER)
+                page.keyboard.press("Escape")
+                time.sleep(0.45)
+            except Exception:
+                break
+        # Wait briefly for closing fade animation to fully unmount
+        end_t = time.time() + 1.8
+        while time.time() < end_t:
+            try:
+                if page.locator(".media-viewer-whole:visible").count() == 0:
+                    break
+            except Exception:
+                break
+            time.sleep(0.18)
+
     def _step7_download_video(self, video_mid: int, final_path: Path) -> Path:
+        """
+        Bulletproof 4-layer video download from Telegram Web K (immune to Playwright
+        `Locator.click: Timeout 6000ms` & occluded/headless DOM quirks), with up to
+        3 retries on the SAME `video_mid` so a finished Grok video is never wasted!
+        """
         page = self._page
         final_path.parent.mkdir(parents=True, exist_ok=True)
-        self._sleep_cancelable(1.1)
+        self._sleep_cancelable(1.0)
 
-        chat = self._active_chat_locator()
-        bubble = chat.locator(f'.bubble[data-mid="{video_mid}"]').first
-        if bubble.count() == 0:
-            bubble = page.locator(f'.bubble[data-mid="{video_mid}"]').first
-        bubble.scroll_into_view_if_needed(timeout=8000)
-        time.sleep(0.45)
+        last_err: Optional[Exception] = None
+        for attempt in range(1, 4):
+            if self._stop_flag or self._shutdown_flag or self._skip_flag:
+                raise RuntimeError("Đã dừng/bỏ qua")
 
-        vid_target = bubble.locator(".attachment, .media-container, video, .video-play").first
-        download = None
-        viewer = page.locator(".media-viewer-whole").first
-        try:
-            opened_viewer = False
-            for _ in range(2):
-                vid_target.click(timeout=8000)
-                try:
-                    viewer.wait_for(state="visible", timeout=9000)
-                    opened_viewer = True
-                    break
-                except Exception:
-                    time.sleep(0.8)
-            if opened_viewer:
-                time.sleep(0.85)
-                found = bool(page.evaluate(_JS_FIND_MEDIA_VIEWER_DOWNLOAD))
-                if found:
-                    dl_btn = page.locator('.media-viewer-whole [data-grok-dl-btn="1"]').first
-                    with page.expect_download(timeout=180000) as dl_info:
-                        dl_btn.click(timeout=6000)
-                    download = dl_info.value
-        except Exception as exc:
-            self._log(f"  ↳ Dự phòng chuột phải Download ({str(exc)[:60]})...")
-        finally:
+            download = None
             try:
-                if page.locator(".media-viewer-whole").count() > 0:
-                    page.keyboard.press("Escape")
-                    time.sleep(0.5)
-                if page.locator(".media-viewer-whole").count() > 0:
-                    close_btn = page.locator(".media-viewer-whole .media-viewer-close").first
-                    if close_btn.count() > 0 and close_btn.is_visible():
-                        close_btn.click(timeout=2500)
-                        time.sleep(0.4)
-            except Exception:
-                pass
+                self._close_media_viewer_hard()
+                self._dismiss_stale_overlays()
 
-        if download is None:
-            bubble.scroll_into_view_if_needed(timeout=8000)
-            time.sleep(0.4)
-            vid_target.click(button="right", timeout=6000)
-            time.sleep(0.7)
-            ctx_dl = page.locator(
-                ".btn-menu.contextmenu .btn-menu-item:has-text('Download'):visible, "
-                ".btn-menu.contextmenu .btn-menu-item:has-text('Tải'):visible, "
-                ".btn-menu.active .btn-menu-item:has-text('Download'):visible, "
-                ".btn-menu.active .btn-menu-item:has-text('Tải'):visible"
-            ).first
-            ctx_dl.wait_for(state="visible", timeout=6000)
-            with page.expect_download(timeout=180000) as dl_info:
-                ctx_dl.click(timeout=6000)
-            download = dl_info.value
+                # Scroll video bubble to exact safe center & get clamped visible coordinates
+                prep = page.evaluate(_JS_PREPARE_VIDEO_TARGET, int(video_mid)) or {}
+                if not prep.get("ok"):
+                    try:
+                        page.evaluate(_JS_SCROLL_CHAT_BOTTOM)
+                    except Exception:
+                        pass
+                    time.sleep(0.7)
+                    prep = page.evaluate(_JS_PREPARE_VIDEO_TARGET, int(video_mid)) or {}
+                if not prep.get("ok"):
+                    raise RuntimeError(f"Không tìm thấy bong bóng video #{video_mid} trong khung chat")
 
-        part_path = final_path.with_suffix(".mp4.part")
-        download.save_as(str(part_path))
-        if not part_path.is_file() or part_path.stat().st_size < 20000:
-            raise RuntimeError("File video tải về chưa hợp lệ hoặc quá nhỏ.")
-        shutil.move(str(part_path), str(final_path))
-        return final_path
+                cx, cy = int(prep["cx"]), int(prep["cy"])
+                time.sleep(0.35)
+
+                # --- LAYER 1: Safe coordinate right-click Context Menu -> Download ---
+                # Uses page.mouse.click (never hangs on Playwright strict actionability!) + JS contextmenu fallback
+                try:
+                    page.mouse.click(cx, cy, button="right")
+                    time.sleep(0.55)
+                    found_ctx = bool(page.evaluate(_JS_FIND_CONTEXT_DOWNLOAD))
+                    if not found_ctx:
+                        page.evaluate(_JS_DISPATCH_CONTEXTMENU, [cx, cy])
+                        time.sleep(0.55)
+                        found_ctx = bool(page.evaluate(_JS_FIND_CONTEXT_DOWNLOAD))
+                    if found_ctx:
+                        ctx_dl = page.locator('[data-grok-ctx-dl="1"]').first
+                        with page.expect_download(timeout=180000) as dl_info:
+                            try:
+                                ctx_dl.click(force=True, timeout=5000)
+                            except Exception:
+                                page.evaluate("() => { const el = document.querySelector('[data-grok-ctx-dl=\"1\"]'); if (el) el.click(); }")
+                        download = dl_info.value
+                except Exception as exc_ctx:
+                    self._log(f"  ↳ Chuyển sang Media Viewer tải video (lần {attempt}: {str(exc_ctx)[:55]})...")
+                    try:
+                        page.keyboard.press("Escape")
+                        time.sleep(0.3)
+                    except Exception:
+                        pass
+
+                # --- LAYER 2: Open Media Viewer via safe coordinates -> Download button ---
+                if download is None:
+                    viewer = page.locator(".media-viewer-whole").first
+                    opened_viewer = False
+                    try:
+                        prep = page.evaluate(_JS_PREPARE_VIDEO_TARGET, int(video_mid)) or prep
+                        cx, cy = int(prep.get("cx", cx)), int(prep.get("cy", cy))
+                        for open_i in range(2):
+                            if open_i == 0:
+                                page.mouse.click(cx, cy)
+                            else:
+                                page.evaluate(
+                                    "() => { const el = document.querySelector('[data-grok-vid-target=\"1\"]'); if (el) el.click(); }"
+                                )
+                            try:
+                                viewer.wait_for(state="visible", timeout=7000)
+                                opened_viewer = True
+                                break
+                            except Exception:
+                                time.sleep(0.6)
+
+                        if opened_viewer:
+                            time.sleep(0.85)
+                            found_mv = bool(page.evaluate(_JS_FIND_MEDIA_VIEWER_DOWNLOAD))
+                            if found_mv:
+                                dl_btn = page.locator('.media-viewer-whole [data-grok-dl-btn="1"]').first
+                                with page.expect_download(timeout=180000) as dl_info:
+                                    try:
+                                        dl_btn.click(force=True, timeout=6000)
+                                    except Exception:
+                                        page.evaluate("() => { const b = document.querySelector('.media-viewer-whole [data-grok-dl-btn=\"1\"]'); if (b) b.click(); }")
+                                download = dl_info.value
+
+                            # --- LAYER 3: Direct <video src> (stream/ or blob:) download while viewer is open ---
+                            if download is None:
+                                vsrc = str(page.evaluate(_JS_EXTRACT_VIDEO_SRC, int(video_mid)) or "").strip()
+                                if vsrc:
+                                    self._log("  ↳ Dùng chế độ tải trực tiếp luồng MP4 từ Telegram Web...")
+                                    with page.expect_download(timeout=180000) as dl_info:
+                                        page.evaluate(_JS_TRIGGER_DIRECT_DOWNLOAD, [vsrc, final_path.name])
+                                    download = dl_info.value
+                    finally:
+                        self._close_media_viewer_hard()
+
+                # --- LAYER 4: Direct bubble <video src> download if still None ---
+                if download is None:
+                    vsrc = str(page.evaluate(_JS_EXTRACT_VIDEO_SRC, int(video_mid)) or "").strip()
+                    if vsrc:
+                        self._log("  ↳ Dùng dự phòng tải trực tiếp video từ khung chat...")
+                        with page.expect_download(timeout=180000) as dl_info:
+                            page.evaluate(_JS_TRIGGER_DIRECT_DOWNLOAD, [vsrc, final_path.name])
+                        download = dl_info.value
+
+                if download is None:
+                    raise RuntimeError("Không bấm được nút tải video trên Telegram Web K")
+
+                part_path = final_path.with_suffix(".mp4.part")
+                download.save_as(str(part_path))
+                if not part_path.is_file() or part_path.stat().st_size < 20000:
+                    try:
+                        part_path.unlink(missing_ok=True)
+                    except Exception:
+                        pass
+                    raise RuntimeError("File video tải về chưa hợp lệ hoặc quá nhỏ.")
+                shutil.move(str(part_path), str(final_path))
+                return final_path
+
+            except Exception as exc:
+                last_err = exc
+                self._close_media_viewer_hard()
+                if attempt < 3 and not self._stop_flag and not self._shutdown_flag and not self._skip_flag:
+                    self._log(f"  ↻ Thử tải lại video #{video_mid} (lần {attempt + 1}/3)...")
+                    try:
+                        page.evaluate(_JS_SCROLL_CHAT_BOTTOM)
+                    except Exception:
+                        pass
+                    self._sleep_cancelable(1.6)
+                else:
+                    break
+
+        raise RuntimeError(f"Tải video từ Telegram thất bại sau 3 lần thử: {last_err}")
 
     def _wait_for_bot_message(
         self, after_mid: int, matcher: Callable[[Dict[str, Any]], bool], timeout: float = 20.0

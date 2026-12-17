@@ -42,7 +42,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.9"
+APP_VERSION = "9.10"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -3092,6 +3092,7 @@ function _explainErrorReasonAndFix(rawMsg) {
   if (low.includes("menu 📎") || low.includes("khung gửi ảnh") || low.includes("attach")) return { reason: "Telegram Web chưa bung được menu gửi ảnh 📎", fix: "Bấm 'Mở Telegram Web K' để tải lại đúng khung chat Bot, rồi bấm ↻ Tạo lại." };
   if (low.includes("hết lượt") || low.includes("quota") || low.includes("gia hạn") || low.includes("muagoi") || low.includes("cần 1 video")) return { reason: "Tài khoản Bot đã hết lượt tạo", fix: "Nạp thêm gói trên Bot hoặc đổi sang con Bot khác rồi bấm Tiếp tục." };
   if (low.includes("quá tải") || low.includes("rate") || low.includes("quá nhanh") || low.includes("limit") || low.includes("too many")) return { reason: "Bot đang bị quá tải tạm thời", fix: "Đợi 30 giây hoặc tăng 'Nghỉ' lên 8s rồi bấm Tiếp tục / ↻ Tạo lại." };
+  if (low.includes("locator.click") || low.includes("tải video từ telegram") || low.includes("nút tải video") || low.includes("bong bóng video")) return { reason: "Telegram Web bị kẹt giao diện lúc bấm tải video", fix: "Bấm 'Cập nhật' lên bản mới nhất hoặc tắt tạm 'Chạy ẩn hoàn toàn' rồi bấm ↻ Tạo lại." };
   if (low.includes("timeout") || low.includes("quá thời gian") || low.includes("chưa nhận được video") || low.includes("chưa trả video") || low.includes("quá lâu")) return { reason: "Bot xử lý lâu hơn thời gian chờ", fix: "Tăng ô 'Chờ' lên 8–10 phút rồi bấm nút ↻ tạo lại dòng này." };
   if (low.includes("xác nhận tạo") || low.includes("không bấm được") || low.includes("thông số")) return { reason: "Bot phản hồi chậm hoặc đang kẹt ở menu cũ", fix: "Gõ /cancel trong Telegram Web rồi bấm nút ↻ tạo lại dòng này." };
   if (low.includes("không thấy file ảnh") || low.includes("no such file") || low.includes("filenotfound")) return { reason: "Ảnh gốc đã bị dời hoặc xoá khỏi máy", fix: "Bấm '+ Chọn ảnh' chọn lại tấm ảnh đó từ vị trí hiện tại." };

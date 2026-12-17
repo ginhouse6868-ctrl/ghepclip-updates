@@ -1,12 +1,12 @@
 {
-  "version": "9.9",
-  "updated_at": "2026-12-17 15:59:53",
-  "notes": "• Gỡ bỏ hoàn toàn nút 🗑️ Xoá ảnh gốc cũ và ô tích Bỏ qua ảnh/video có sẵn ở cả 2 tab Tạo Ảnh AI & Tạo Video Grok cho gọn và an toàn\n• Cả 2 tab Tạo Ảnh AI & Tạo Video Grok luôn tự đánh số _2, _3 khi tạo nhiều lần cho cùng 1 tấm ảnh (không bao giờ bị bỏ qua hay ghi đè)\n• Giữ nguyên bố cục rộng rãi trên Windows/Mac + nút 🔼 Thu gọn ô nhập",
+  "version": "9.10",
+  "updated_at": "2026-12-17 16:57:06",
+  "notes": "• Sửa triệt để lỗi tải video bị treo 'Locator.click: Timeout 6000ms' trên Telegram Web K (nhất là khi bật Chạy ẩn hoàn toàn)\n• Nâng cấp cơ chế tải video 4 lớp: chuột phải toạ độ an toàn → Media Viewer → tải trực tiếp luồng MP4 từ Telegram Web + tự thử lại 3 lần trên cùng video đã tạo (không bao giờ phí lượt Grok)\n• Hiển thị đúng gợi ý xử lý khi gặp lỗi kẹt nút tải video",
   "files": [
     {
       "name": "app.py",
-      "size": 283810,
-      "sha256": "0e3d1e638906200720c5c17d79e5f8eb6400e784d6c89539499d75d50ae86072"
+      "size": 284173,
+      "sha256": "7da5006f26793c51c93cd6ce6daf18133c8e203c9b1415ac352cb6089a6b6b17"
     },
     {
       "name": "merger.py",
@@ -25,8 +25,8 @@
     },
     {
       "name": "tele_pw_engine.py",
-      "size": 111736,
-      "sha256": "2a8bc668c0d5bd6aaa845eeb134e38672ce0c3db751166bebe0673283409fbba"
+      "size": 123817,
+      "sha256": "510b72881a6d37448b8b6eb1953f02f82b97053eba415166659adad5df3d7c60"
     },
     {
       "name": "updater.py",
