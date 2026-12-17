@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.7"
+APP_VERSION = "9.8"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -2246,6 +2246,40 @@ HTML_PAGE = r"""<!DOCTYPE html>
     white-space: normal;
   }
   .err-fix-tip b { color: #fbbf24; }
+
+  /* v9.8: Balanced Laptop Studio Layout — Topbar ALWAYS 1 line + Spacious Table */
+  .sv-topbar { height: 46px !important; min-height: 46px !important; flex-wrap: nowrap !important; padding: 0 10px !important; gap: 6px !important; overflow-x: auto; overflow-y: hidden; }
+  .sv-tabs { height: 46px !important; min-height: 46px !important; flex-wrap: nowrap !important; overflow-x: auto; overflow-y: hidden; flex: 1 1 auto; }
+  .sv-tab { padding: 0 11px !important; font-size: 13px !important; white-space: nowrap; flex-shrink: 0; }
+  .sv-top-right { gap: 5px !important; flex-shrink: 0; }
+  .sv-env { max-width: 215px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 8px !important; font-size: 11.5px !important; }
+  @media (max-width: 1280px) {
+    .sv-brand-name { display: none; }
+    .sv-brand { padding-right: 6px; }
+    .sv-tab { padding: 0 9px !important; font-size: 12.5px !important; }
+    .sv-env { max-width: 165px; }
+    .sv-mini-btn { padding: 4px 7px !important; font-size: 11.5px !important; }
+  }
+  .sv-studio { padding: 6px 12px 7px !important; gap: 6px !important; }
+  .sv-studio-top { padding: 7px 10px !important; gap: 5px !important; }
+  .sv-studio-head { gap: 5px !important; }
+  .sv-studio-controls { gap: 5px !important; }
+  .sv-studio-controls select, .sv-studio-controls input[type="text"] { padding: 4px 7px !important; font-size: 12.5px !important; height: 30px !important; }
+  .sv-studio-prompt-row textarea { min-height: 76px !important; height: 80px; padding: 7px 10px !important; font-size: 13.5px !important; line-height: 1.46 !important; }
+  .sv-studio-prompt-row textarea.expanded { min-height: 200px !important; height: 210px !important; }
+  .sv-table-card { flex: 1 1 320px !important; min-height: 290px !important; }
+  .sv-log-dock { height: 56px !important; padding: 5px 10px !important; font-size: 12px !important; }
+  .sv-studio.studio-collapsed .sv-prompt-mode-bar,
+  .sv-studio.studio-collapsed .sv-batch-strip,
+  .sv-studio.studio-collapsed .sv-studio-prompt-row { display: none !important; }
+  .sv-studio.studio-collapsed .sv-studio-top { padding: 6px 10px !important; gap: 4px !important; }
+  @media (max-height: 820px) {
+    .sv-studio { overflow-y: auto !important; padding: 5px 10px 6px !important; gap: 5px !important; }
+    .sv-studio-top { padding: 6px 9px !important; gap: 4px !important; }
+    .sv-studio-prompt-row textarea { min-height: 58px !important; height: 62px !important; font-size: 13px !important; }
+    .sv-table-card { min-height: 340px !important; flex: 1 0 340px !important; }
+    .sv-log-dock { height: 46px !important; }
+  }
   .group-visual-grid {
     grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
   }
@@ -2828,7 +2862,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.7</span>
+      <span class="sv-ver" id="appVerBadge">v9.8</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3160,6 +3194,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <button id="cgptClearOldBtn" class="small danger" onclick="clearCgptAllOld()" title="Xoá toàn bộ hàng đợi khỏi bảng (không xoá file trên máy)">🗑️ Xoá hết</button>
         </div>
         <div class="sv-action-right">
+          <button id="cgptCollapseTopBtn" class="small" style="padding:4px 9px; font-size:12px;" onclick="toggleStudioCollapse('cgpt')" title="Thu gọn khung nhập Prompt để bảng ảnh chiếm toàn màn hình">🔼 Thu gọn ô nhập</button>
           <span id="cgptImgCount" class="pill" style="font-size:11px; padding:3px 9px;">0 ảnh</span>
           <strong id="cgptProgTitle" style="font-size:12px; color:#f1f5f9;">Sẵn sàng</strong>
           <span id="cgptProgSub" style="font-size:11px; color:var(--muted);"></span>
@@ -3335,6 +3370,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <button id="teleClearOldBtn" class="small danger" onclick="clearTeleAllOld()" title="Xoá toàn bộ hàng đợi khỏi bảng">🗑️ Xoá hết</button>
         </div>
         <div class="sv-action-right">
+          <button id="teleCollapseTopBtn" class="small" style="padding:4px 9px; font-size:12px;" onclick="toggleStudioCollapse('tele')" title="Thu gọn khung nhập Prompt để bảng video chiếm toàn màn hình">🔼 Thu gọn ô nhập</button>
           <span id="teleImgCount" class="pill" style="font-size:11px; padding:3px 9px;">0 ảnh</span>
           <strong id="teleProgTitle" style="font-size:12px; color:#f1f5f9;">Sẵn sàng</strong>
           <span id="teleProgSub" style="font-size:11px; color:var(--muted);"></span>
@@ -5603,6 +5639,15 @@ function _loadRotateRaw(key, legacyArrKey, fallbackSingle) {
 function _saveRotateRaw(key, raw) {
   try { localStorage.setItem(key, String(raw || "")); } catch (e) {}
 }
+function toggleStudioCollapse(which) {
+  const isTele = which === "tele";
+  const tab = document.getElementById(isTele ? "tabTele" : "tabCGPT");
+  const btn = document.getElementById(isTele ? "teleCollapseTopBtn" : "cgptCollapseTopBtn");
+  if (!tab) return;
+  const col = tab.classList.toggle("studio-collapsed");
+  if (btn) btn.textContent = col ? "🔽 Mở lại ô Prompt" : "🔼 Thu gọn ô nhập";
+}
+
 function toggleExpandPrompt(which) {
   const ta = document.getElementById(which === "tele" ? "telePrompt" : "cgptPrompt");
   const btn = document.getElementById(which === "tele" ? "teleExpandPromptBtn" : "cgptExpandPromptBtn");

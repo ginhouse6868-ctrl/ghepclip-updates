@@ -1,12 +1,12 @@
 {
-  "version": "9.7",
-  "updated_at": "2026-12-17 14:38:37",
-  "notes": "• Tab Ghép Clip: Thêm chọn 2 clip / 3 clip mỗi bộ + sửa mượt kéo thả lên/xuống giữa các nhóm (tự cuộn mượt + thêm nút ↑/↓ chuyển nhanh)\n• Tab Tạo Video Grok: Tạo 2–3 clip từ CÙNG 1 tấm ảnh thoải mái (tự đánh số _2, _3, không bị báo Đã có sẵn; thêm chọn ×1/×2/×3 clip/ảnh & nút +1 từng dòng)\n• Thông báo lỗi: Ghi rõ nguyên nhân + hộp 💡 Giải pháp xử lý nhanh & dễ nhất ngay bên dưới từng lỗi\n• Giao diện: Phông chữ to & sắc nét hơn dễ đọc hơn hẳn\n• Nút Bắt đầu tạo / ghép ở cả 3 tab tự đổi sang màu ĐỎ khi đang chạy và trở lại màu XANH khi hoàn tất",
+  "version": "9.8",
+  "updated_at": "2026-12-17 15:54:27",
+  "notes": "• Cân đối lại giao diện trên màn hình laptop Windows 14–15 inch: thanh Tab luôn nằm gọn 1 dòng (không rớt 3 dòng)\n• Mở rộng tối đa khung bảng ảnh / video đang chạy (hiện rõ 4–6 dòng cùng lúc giống màn hình Mac, không bao giờ bị bóp nhỏ)\n• Thêm nút 🔼 Thu gọn ô nhập ngay trên thanh công cụ — bấm 1 cái là bảng chạy chiếm 85% toàn màn hình cực dễ quan sát!\n• Windows tự mở toàn màn hình (--start-maximized) ngay khi bật app",
   "files": [
     {
       "name": "app.py",
-      "size": 281751,
-      "sha256": "32d63f9b0e34001f308714570a2734185d817919247e6d55974bb91b44e9e8ab"
+      "size": 285304,
+      "sha256": "b9a1d9a12f75bffa585670bf50c8951b89df43c8d7ae590dd222a6e42daa14e5"
     },
     {
       "name": "merger.py",
