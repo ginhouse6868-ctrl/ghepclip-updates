@@ -1,0 +1,37 @@
+{
+  "version": "9.6",
+  "updated_at": "2026-12-17 14:24:00",
+  "notes": "• Thêm nút 🔄 Cập nhật 1 bấm ngay trong app (tải chỉ ~100 KB trong 3 giây, không cần gửi/giải nén ZIP nữa)\\n• Tự dọn sạch cache video rác của Telegram Web (tránh phình ổ cứng 800+ MB khi chạy xuyên đêm)\\n• Tự kiểm tra ổ cứng trống trước mỗi clip (còn < 500 MB sẽ tự tạm dừng báo rõ để không tốn lượt Bot)\\n• Reset bộ đếm lỗi khi bấm ↻ chạy lại & tự mở lại đúng khung chat Bot sau khi reload",
+  "files": [
+    {
+      "name": "app.py",
+      "size": 321904,
+      "sha256": "2cd0010f2432389cf0d61a124c67ac9a918e725662389bd7215a78e6ee6bf94c"
+    },
+    {
+      "name": "merger.py",
+      "size": 123135,
+      "sha256": "6f9a249318842ed532968cec3c462cf68a7f64531b0292d004594c9e8a2cf193"
+    },
+    {
+      "name": "cgpt_queue.py",
+      "size": 27181,
+      "sha256": "a5c9f432ca5161043fd48bc4db7252cb95b7ff6d22b9a5222b1325caf78cd152"
+    },
+    {
+      "name": "tele_grok.py",
+      "size": 64887,
+      "sha256": "436dd7ed5006f593e5ca7a27e3c8b9ea666c5ebd9047b8619ac7274427674e2c"
+    },
+    {
+      "name": "tele_pw_engine.py",
+      "size": 110407,
+      "sha256": "3bdf5b8ff559431dcc7414b9d430e480f724b5961136208428dbd7260d978020"
+    },
+    {
+      "name": "updater.py",
+      "size": 12318,
+      "sha256": "0c0962c228904a2dab576261b7127d8e0e4d9de72b2407bdc158ee75cfb535ce"
+    }
+  ]
+}

@@ -1,0 +1,2535 @@
+#!/usr/bin/env python3
+"""
+Native Playwright Telegram Web K (https://web.telegram.org/k/) 8-Step Grok Video Engine for GhepClip.
+Zero Chrome Extension required, zero profile mismatch, zero chat kick-out, supports TRUE headless background mode!
+
+Uses the user's already-installed Google Chrome (or Edge on Windows) via Playwright `channel="chrome"`
+with a dedicated persistent profile (~/.ghepclip_tele_pw_profile) — scan Telegram QR once and remember forever.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import mimetypes
+import os
+import queue
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+
+_APP_DIR = Path(__file__).resolve().parent
+_VENDOR_DIR = _APP_DIR / "vendor"
+if _VENDOR_DIR.is_dir() and str(_VENDOR_DIR) not in sys.path:
+    sys.path.insert(0, str(_VENDOR_DIR))
+
+TELEGRAM_WEB_K_URL = "https://web.telegram.org/k/"
+MAX_CAPTION_CHARS = 1020
+DEFAULT_PROFILE_DIR = Path.home() / ".ghepclip_tele_pw_profile"
+DEFAULT_META_FILE = Path.home() / ".ghepclip_tele_pw_meta.json"
+DEFAULT_BOT_TITLE = "Grok Unlimited Studio 2"
+DEFAULT_BOT_HASH_FALLBACK = "#9288807864"
+MIN_FREE_DISK_MB = 500
+
+
+def _free_disk_mb(path_str: str) -> float:
+    """Return free disk space in MiB for the volume containing path_str (or -1 on error)."""
+    try:
+        p = Path(path_str or str(Path.home())).expanduser()
+        while not p.exists() and p != p.parent:
+            p = p.parent
+        usage = shutil.disk_usage(str(p))
+        return usage.free / (1024.0 * 1024.0)
+    except Exception:
+        return -1.0
+
+
+def clean_tele_profile_caches(profile_dir: Path) -> float:
+    """
+    Safely remove ONLY Chrome/Telegram Web K media & shader caches inside profile_dir
+    (reclaims 800+ MB of Service Worker video cache without ever touching login session
+    in Local Storage / IndexedDB / Cookies). Returns reclaimed MiB.
+    ONLY call while Chrome is NOT using profile_dir!
+    """
+    if not profile_dir.is_dir():
+        return 0.0
+    rel_cache_dirs = (
+        Path("Default") / "Service Worker" / "CacheStorage",
+        Path("Default") / "Service Worker" / "ScriptCache",
+        Path("Default") / "Code Cache",
+        Path("Default") / "Cache",
+        Path("Default") / "GPUCache",
+        Path("Default") / "DawnWebGPUCache",
+        Path("Default") / "DawnGraphiteCache",
+        Path("GrShaderCache"),
+        Path("ShaderCache"),
+    )
+    freed_bytes = 0
+    for rel in rel_cache_dirs:
+        target = profile_dir / rel
+        if not target.is_dir():
+            continue
+        try:
+            for root, _dirs, files in os.walk(target):
+                for fn in files:
+                    try:
+                        freed_bytes += os.path.getsize(os.path.join(root, fn))
+                    except OSError:
+                        pass
+            shutil.rmtree(target, ignore_errors=True)
+        except Exception:
+            pass
+    return round(freed_bytes / (1024.0 * 1024.0), 1)
+
+_PROGRESS_PCT_RE = re.compile(r"(\d{1,3})\s*%")
+
+try:
+    import playwright  # noqa: F401
+    from playwright.sync_api import sync_playwright
+
+    PLAYWRIGHT_AVAILABLE = True
+    _PLAYWRIGHT_ERR = ""
+except Exception as _pw_exc:
+    PLAYWRIGHT_AVAILABLE = False
+    _PLAYWRIGHT_ERR = str(_pw_exc)
+    sync_playwright = None  # type: ignore
+
+
+def _desktop_user_agent() -> str:
+    if sys.platform == "darwin":
+        return (
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36"
+        )
+    if sys.platform.startswith("linux"):
+        return (
+            "Mozilla/5.0 (X11; Linux x86_64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36"
+        )
+    return (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36"
+    )
+
+
+def classify_bot_text(text: str, button_texts: Sequence[str] = ()) -> Tuple[str, str]:
+    """Classify an incoming bot message from Grok Unlimited Studio / Easy Grok Studio / clones."""
+    raw = str(text or "").strip()
+    low = raw.lower()
+    btn_lows = [str(b or "").strip().lower() for b in (button_texts or []) if str(b or "").strip()]
+    joined_btns = " | ".join(btn_lows)
+
+    # 1. Settings confirmation panel
+    has_confirm_btn = any(
+        (
+            ("tạo video" in b and ("từ" in b or "ảnh" in b or "prompt" in b or "nguyên liệu" in b or "last frame" in b))
+            or "chuyển cảnh" in b
+            or "ghép nguyên liệu" in b
+        )
+        for b in btn_lows
+    )
+    has_ratio_or_quality = any(k in joined_btns for k in ("9:16", "16:9", "720p", "1080p"))
+    if (
+        "hãy chọn thông số" in low
+        or "chọn kiểu ghép 2 ảnh" in low
+        or "hãy bấm nút bên dưới để bắt đầu" in low
+        or "xác nhận tạo" in low
+        or (has_confirm_btn and has_ratio_or_quality)
+        or (bool(re.search(r"đã nhận\s+\d+\s+(?:bức\s+)?ảnh", low)) and ("kèm kịch bản" in low or has_ratio_or_quality))
+    ):
+        return ("settings_menu", "")
+
+    # 1b. Bot asks for text prompt separately
+    if (
+        not has_ratio_or_quality
+        and any(k in low for k in ("nhập kịch bản", "gửi kịch bản", "nhắn kịch bản", "nhập prompt", "gửi prompt"))
+        and "chế độ tạo video" not in low
+        and "hướng dẫn tạo video" not in low
+        and "bảng điều khiển" not in low
+    ):
+        return ("need_prompt", "")
+
+    # 2. Mode picker menu
+    if "chế độ tạo video" in low or any("tạo video (1 ảnh)" in b for b in btn_lows):
+        return ("mode_menu", "")
+
+    # 3. Completion
+    if (
+        "nhiệm vụ đã hoàn thành" in low
+        or "hoàn thành ·" in low
+        or "hoàn thành -" in low
+        or "tạo video thành công" in low
+        or ("✅" in raw and ("hoàn thành" in low or "nối dài video" in joined_btns or low.startswith("✅ xong") or "xong!" in low))
+    ):
+        if "bạn đã hoàn thành 01 lượt" in low and "nhập mã" in low:
+            return ("quota_exhausted", raw[:140])
+        return ("completed", "")
+
+    # 4. Waiting / progress ack (MUST check BEFORE failed because waiting ack mentions '/cancel' & 'báo lỗi')
+    if (
+        "đã nhận yêu cầu" in low
+        or "đang chờ luồng xử lý" in low
+        or "đang xếp hàng" in low
+        or "nếu quá trình tạo video báo lỗi" in low
+    ):
+        return ("waiting_ack", "")
+
+    if "đang tạo video" in low or "đang xử lý" in low:
+        m = _PROGRESS_PCT_RE.search(raw)
+        pct = f"{m.group(1)}%" if m else ""
+        return ("progress", pct)
+
+    # 5. Quota exhausted
+    if any(
+        k in low
+        for k in (
+            "hết lượt",
+            "hết hạn",
+            "vui lòng gia hạn",
+            "nhập mã kích hoạt",
+            "giftcode để tiếp tục",
+            "không đủ lượt",
+            "không đủ credit",
+            "nâng cấp gói",
+            "mua gói",
+            "bạn còn 0 video",
+            "bấm /muagoi",
+            "còn 0 lượt",
+        )
+    ):
+        return ("quota_exhausted", raw.splitlines()[0][:120])
+
+    # 5b. Rate-limit / busy
+    if any(
+        k in low
+        for k in (
+            "quá nhanh",
+            "thao tác quá nhanh",
+            "hệ thống đang quá tải",
+            "server đang quá tải",
+            "quá tải",
+            "too many requests",
+            "flood",
+            "please wait",
+            "try again later",
+            "vui lòng thử lại sau",
+            "đang có nhiệm vụ đang chạy",
+            "vui lòng chờ nhiệm vụ hiện tại",
+        )
+    ):
+        return ("rate_limit", raw.splitlines()[0][:120])
+
+    # 6. Genuine failure / rejection
+    if "❌" in raw or any(
+        k in low
+        for k in (
+            "tạo video thất bại",
+            "nhiệm vụ thất bại",
+            "quá trình tạo bị lỗi",
+            "không thể tạo video",
+            "vi phạm chính sách",
+            "bị từ chối",
+            "content policy",
+            "đã xảy ra lỗi",
+            "lỗi hệ thống",
+        )
+    ):
+        if "bảng điều khiển" in low or "chọn nhân vật" in low:
+            return ("info", "")
+        return ("failed", raw.splitlines()[0][:120])
+
+    return ("info", "")
+
+
+def match_setting_button(button_texts: Sequence[str], target: str) -> Tuple[int, bool]:
+    """Find inline button index matching desired setting (`9:16`, `16:9`, `10s`, `1080p`, `720p`)."""
+    t = str(target or "").strip().lower()
+    if not t:
+        return (-1, False)
+    is_dur = bool(re.fullmatch(r"\d+s", t))
+    dur_re = re.compile(rf"(?<!\d){re.escape(t)}(?!\w)", re.IGNORECASE) if is_dur else None
+
+    for idx, raw in enumerate(button_texts or []):
+        s = str(raw or "").strip()
+        low = s.lower()
+        matched = bool(dur_re.search(low)) if dur_re is not None else (t in low)
+        if matched:
+            already_checked = ("✓" in s) or ("✔" in s) or ("✅" in s)
+            return (idx, already_checked)
+    return (-1, False)
+
+
+def find_confirm_create_button(button_texts: Sequence[str], quality: str = "1080p") -> int:
+    """Find the final trigger button ('🎬 Tạo Video (từ 1 ảnh + prompt)' OR NS BOT 'Tạo video 720p/1080p Full HD/2K')."""
+    lows = [str(raw or "").strip().lower() for raw in (button_texts or [])]
+    # NS BOT confirm buttons ('Tạo video 720p' / 'Tạo video 1080p Full HD' / 'Tạo video 2K')
+    if any(("tạo video 720p" in b or "tạo video 1080p" in b or "tạo video 2k" in b) for b in lows):
+        return find_nsbot_confirm_quality_button(button_texts, quality)
+    for idx, low in enumerate(lows):
+        if "tạo video" in low and any(k in low for k in ("từ", "prompt", "ảnh", "nguyên liệu", "last frame")):
+            if "nhiều ảnh" not in low:
+                return idx
+    for idx, low in enumerate(lows):
+        if any(k in low for k in ("bắt đầu tạo", "tạo ngay", "xác nhận tạo", "🎬 tạo video")):
+            if "nhiều ảnh" not in low:
+                return idx
+    return -1
+
+
+# --- NS BOT (|2| BOT Tạo Ảnh & Video — GROK + OMNI 1.2 / VEO 3) button matchers ---
+BOT_PROFILES = {
+    "grok_studio": {
+        "label": "Bot 1: Grok Unlimited Studio 2",
+        "chat_keywords": ("grok unlimited studio",),
+        "default_hash": "#9288807864",
+    },
+    "nsbot_grok": {
+        "label": "Bot 2: NS BOT — GROK",
+        "chat_keywords": ("bot tạo ảnh & video", "|2| bot", "ns bot"),
+        "default_hash": "",
+    },
+    "nsbot_omni": {
+        "label": "Bot 3: NS BOT — OMNI 1.2 / VEO 3",
+        "chat_keywords": ("bot tạo ảnh & video", "|2| bot", "ns bot"),
+        "default_hash": "",
+    },
+}
+
+
+def find_nsbot_tool_button(button_texts: Sequence[str], bot_profile: str) -> int:
+    lows = [str(b or "").strip().lower() for b in (button_texts or [])]
+    if bot_profile == "nsbot_omni":
+        for idx, b in enumerate(lows):
+            if "omni" in b or "veo 3" in b or "veo3" in b:
+                return idx
+    else:
+        for idx, b in enumerate(lows):
+            if "grok" in b and ("tạo video" in b or "video" in b) and "omni" not in b:
+                return idx
+    return -1
+
+
+def find_nsbot_grok_type_button(button_texts: Sequence[str]) -> int:
+    lows = [str(b or "").strip().lower() for b in (button_texts or [])]
+    for idx, b in enumerate(lows):
+        if "ảnh" in b and "video" in b and "chữ" not in b and "nhiều" not in b:
+            return idx
+    for idx, b in enumerate(lows):
+        if re.search(r"\b2\.\s*ảnh", b):
+            return idx
+    return -1
+
+
+def find_nsbot_omni_type_duration_button(button_texts: Sequence[str], duration: str) -> int:
+    """Match Row 2 of NS BOT OMNI grid: '4. Ảnh 10s' | '5. Ảnh 15s' | '6. Ảnh 30s'."""
+    lows = [str(b or "").strip().lower() for b in (button_texts or [])]
+    m_num = re.search(r"(\d+)", str(duration or "10"))
+    sec = int(m_num.group(1)) if m_num else 10
+    if sec >= 25:
+        target_sec, target_num = "30", "6."
+    elif sec >= 13:
+        target_sec, target_num = "15", "5."
+    else:
+        target_sec, target_num = "10", "4."
+    for idx, b in enumerate(lows):
+        if "ảnh" in b and "nhiều" not in b and target_sec in b:
+            return idx
+    for idx, b in enumerate(lows):
+        if target_num in b and "ảnh" in b:
+            return idx
+    for idx, b in enumerate(lows):
+        if "4." in b and "ảnh" in b:
+            return idx
+    return -1
+
+
+def find_nsbot_single_mode_button(button_texts: Sequence[str]) -> int:
+    lows = [str(b or "").strip().lower() for b in (button_texts or [])]
+    for idx, b in enumerate(lows):
+        if "chế độ đơn" in b:
+            return idx
+    for idx, b in enumerate(lows):
+        if "1 ảnh 1 video" in b or "tạo 1 video lẻ" in b:
+            return idx
+    return -1
+
+
+def find_nsbot_duration_button(button_texts: Sequence[str], duration: str) -> int:
+    lows = [str(b or "").strip().lower() for b in (button_texts or [])]
+    m_num = re.search(r"(\d+)", str(duration or "10"))
+    num = m_num.group(1) if m_num else "10"
+    pat = re.compile(rf"(?<!\d){re.escape(num)}\s*(?:giây|s)(?!\w)", re.IGNORECASE)
+    for idx, b in enumerate(lows):
+        if pat.search(b):
+            return idx
+    return -1
+
+
+def find_nsbot_paste_prompt_button(button_texts: Sequence[str]) -> int:
+    lows = [str(b or "").strip().lower() for b in (button_texts or [])]
+    for idx, b in enumerate(lows):
+        if "dán prompt" in b:
+            return idx
+    return -1
+
+
+def find_nsbot_confirm_quality_button(button_texts: Sequence[str], quality: str) -> int:
+    lows = [str(b or "").strip().lower() for b in (button_texts or [])]
+    q = str(quality or "1080p").strip().lower()
+    if "2k" in q:
+        targets = ("tạo video 2k", "2k")
+    elif "720" in q:
+        targets = ("tạo video 720p", "720p")
+    else:
+        targets = ("tạo video 1080p", "1080p")
+    for tok in targets:
+        for idx, b in enumerate(lows):
+            if "tạo video" in b and tok in b:
+                return idx
+    for idx, b in enumerate(lows):
+        if "tạo video" in b and "huỷ" not in b and "sửa" not in b:
+            return idx
+    return -1
+
+
+# =============================================================================
+# JS HELPERS INJECTED INTO TELEGRAM WEB K PAGE (ACTIVE-CHAT SCOPED, ATOMIC)
+# =============================================================================
+_JS_ACTIVE_CHAT_FN = r"""
+  const isVis = el => {
+    if (!el || !el.isConnected) return false;
+    const r = el.getBoundingClientRect();
+    const s = getComputedStyle(el);
+    if (r.width <= 0 || r.height <= 0 || s.display === 'none' || s.visibility === 'hidden') return false;
+    return typeof el.checkVisibility === 'function'
+      ? el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+      : true;
+  };
+  const getActiveChat = () => {
+    const cands = Array.from(
+      document.querySelectorAll('#column-center .chat.active, .chats-container .chat.active, #column-center .chat')
+    );
+    for (const c of cands) {
+      const r = c.getBoundingClientRect();
+      const s = getComputedStyle(c);
+      if (r.width > 120 && r.height > 120 && s.display !== 'none' && s.visibility !== 'hidden') {
+        if (typeof c.checkVisibility !== 'function' || c.checkVisibility({ opacityProperty: true, visibilityProperty: true })) {
+          return c;
+        }
+      }
+    }
+    return document.querySelector('#column-center') || document;
+  };
+"""
+
+_JS_SNAPSHOT_MESSAGES = (
+    "() => {\n"
+    + _JS_ACTIVE_CHAT_FN
+    + r"""
+  const root = getActiveChat();
+  const bubbles = Array.from(root.querySelectorAll('.bubble[data-mid]'));
+  const out = [];
+  for (const b of bubbles) {
+    const mid = parseInt(b.getAttribute('data-mid') || '0', 10);
+    if (!mid) continue;
+    const isIn = b.classList.contains('is-in');
+    const isOut = b.classList.contains('is-out');
+    const readNodeText = (node) => {
+      const clone = node.cloneNode(true);
+      clone.querySelectorAll('.time, .reactions-container').forEach(el => el.remove());
+      clone.querySelectorAll('img[alt]').forEach(img => {
+        img.replaceWith(document.createTextNode(img.getAttribute('alt') || ''));
+      });
+      return (clone.innerText || clone.textContent || '').replace(/\s+/g, ' ').trim();
+    };
+    const msgEl = b.querySelector('.message');
+    const text = msgEl ? readNodeText(msgEl) : '';
+    const btns = Array.from(b.querySelectorAll('.reply-markup-button')).map(btn => readNodeText(btn));
+    const hasVideo = Boolean(
+      b.querySelector('video, .video-time, .video-play, .media-video, .attachment .btn-circle.video-play')
+    );
+    out.push({ mid, isIn, isOut, text, btns, hasVideo });
+  }
+  out.sort((a, b) => a.mid - b.mid);
+  return out;
+}
+"""
+)
+
+_JS_GET_PAGE_STATE = (
+    "() => {\n"
+    + _JS_ACTIVE_CHAT_FN
+    + r"""
+  const url = window.location.href || '';
+  const authEl = document.querySelector('#auth-pages .qr-canvas, #auth-pages .auth-image, .page-signQR, .page-sign');
+  const authVisible = isVis(authEl);
+  const appEl = document.querySelector('#column-left, .chatlist, .chat-input, #column-center');
+  const loggedIn = !authVisible && Boolean(appEl && (isVis(appEl) || isVis(document.querySelector('#column-left, .chatlist'))));
+
+  const root = getActiveChat();
+  let peerTitle = '';
+  const pt = root.querySelector('.chat-info .peer-title, .top .chat-info .peer-title')
+    || document.querySelector('#column-center .chat-info .peer-title');
+  if (pt && isVis(pt)) peerTitle = (pt.innerText || pt.textContent || '').trim();
+
+  const inp = Array.from(root.querySelectorAll('.chat-input .input-message-input')).find(isVis) || null;
+  const hasChatInput = Boolean(inp);
+  const attachBtn = Array.from(root.querySelectorAll('.chat-input .attach-file, .chat-input .btn-menu-toggle.attach-file')).find(isVis) || null;
+  const hasAttachBtn = Boolean(attachBtn);
+  const bubbleCount = root.querySelectorAll('.bubble[data-mid]').length;
+
+  let isSyncing = false;
+  const statusEls = document.querySelectorAll(
+    '#column-left .sidebar-header .connection-status, .connection-status, #column-left .header-title, #column-center .chat-info .info'
+  );
+  for (const el of statusEls) {
+    if (!isVis(el)) continue;
+    const t = (el.innerText || el.textContent || '').toLowerCase();
+    if (/(?:connecting|updating|waiting for network|đang kết nối|đang cập nhật)/.test(t)) {
+      isSyncing = true;
+      break;
+    }
+  }
+  return { url, authVisible, loggedIn, peerTitle, hasChatInput, hasAttachBtn, bubbleCount, isSyncing };
+}
+"""
+)
+
+_JS_OPEN_CHAT_FROM_LIST = r"""
+(preferredTitle) => {
+  const pref = String(preferredTitle || '').trim().toLowerCase();
+  const rows = Array.from(
+    document.querySelectorAll('#column-left .chatlist .chatlist-chat, .chatlist a.row, .chatlist .row')
+  );
+  const readTitle = row => {
+    const t = row.querySelector('.peer-title, .user-title, .dialog-title');
+    const raw = (t ? (t.innerText || t.textContent) : (row.innerText || row.textContent)) || '';
+    return raw.split('\n')[0].replace(/\s+/g, ' ').trim();
+  };
+  let best = null;
+  if (pref) {
+    best = rows.find(r => {
+      const title = readTitle(r).toLowerCase();
+      return title === pref || title.includes(pref) || pref.includes(title);
+    });
+  }
+  if (!best) {
+    best = rows.find(r => readTitle(r).toLowerCase().includes('grok unlimited studio'));
+  }
+  if (!best) {
+    best = rows.find(r => readTitle(r).toLowerCase().includes('grok'));
+  }
+  if (!best) return '';
+  best.scrollIntoView({ block: 'center' });
+  best.click();
+  return readTitle(best);
+}
+"""
+
+_JS_CLICK_REPLY_KEYBOARD_BTN = (
+    "(targetSub) => {\n"
+    + _JS_ACTIVE_CHAT_FN
+    + r"""
+  const root = getActiveChat();
+  const lowTarget = (targetSub || '').toLowerCase();
+  const btns = Array.from(root.querySelectorAll('.reply-keyboard button, .reply-keyboard .reply-markup-button, .chat-input-container .reply-markup-button'));
+  for (const btn of btns) {
+    if (!isVis(btn)) continue;
+    const t = (btn.innerText || btn.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    if (t.includes(lowTarget)) {
+      btn.scrollIntoView({ block: 'center' });
+      btn.click();
+      return true;
+    }
+  }
+  return false;
+}
+"""
+)
+
+_JS_CLICK_BUBBLE_INLINE_BTN = (
+    "([mid, btnIndex]) => {\n"
+    + _JS_ACTIVE_CHAT_FN
+    + r"""
+  const root = getActiveChat();
+  const b = root.querySelector(`.bubble[data-mid="${mid}"]`) || document.querySelector(`.bubble[data-mid="${mid}"]`);
+  if (!b) return false;
+  const btns = Array.from(b.querySelectorAll('.reply-markup-button'));
+  if (btnIndex < 0 || btnIndex >= btns.length) return false;
+  btns[btnIndex].scrollIntoView({ block: 'center' });
+  btns[btnIndex].click();
+  return true;
+}
+"""
+)
+
+_JS_SCROLL_CHAT_BOTTOM = (
+    "() => {\n"
+    + _JS_ACTIVE_CHAT_FN
+    + r"""
+  const root = getActiveChat();
+  const goDown = root.querySelector('.bubbles-go-down, .btn-circle.bubbles-go-down');
+  if (goDown && isVis(goDown)) {
+    goDown.click();
+    return true;
+  }
+  const scroller = root.querySelector('.bubbles .scrollable, .bubbles-inner, #bubbles');
+  if (scroller) {
+    scroller.scrollTop = scroller.scrollHeight;
+  }
+  return false;
+}
+"""
+)
+
+_JS_FIND_MEDIA_VIEWER_DOWNLOAD = r"""
+() => {
+  const viewer = document.querySelector('.media-viewer-whole');
+  if (!viewer) return false;
+  const btns = Array.from(viewer.querySelectorAll('.media-viewer-buttons button, .media-viewer-topbar button'));
+  for (const b of btns) {
+    const cls = (b.className || '').toLowerCase();
+    const title = ((b.getAttribute('title') || '') + ' ' + (b.getAttribute('aria-label') || '')).toLowerCase();
+    const inner = (b.innerHTML || '').toLowerCase();
+    if (
+      cls.includes('download') ||
+      title.includes('download') ||
+      title.includes('tải') ||
+      inner.includes('download') ||
+      b.querySelector('.tgico-download, .icon-download')
+    ) {
+      b.setAttribute('data-grok-dl-btn', '1');
+      return true;
+    }
+  }
+  return false;
+}
+"""
+
+
+@dataclass
+class TelePwItem:
+    task_id: str
+    index: int
+    image_path: str
+    image_name: str
+    prompt: str
+    output_name: str
+    output_path: str
+    batch_no: int = 0
+    status: str = "pending"  # pending | running | done | skipped | error
+    message: str = "Đang chờ..."
+    started_at: float = 0.0
+    elapsed_sec: float = 0.0
+    size_mb: float = 0.0
+    retries: int = 0
+
+
+class TelegramPlaywrightQueue:
+    """
+    Thread-safe Playwright Telegram Web K worker + batch queue tailored for GhepClip.
+    Owns its own dedicated persistent Chrome context on a single worker thread (Playwright sync API rule).
+    """
+
+    def __init__(
+        self,
+        profile_dir: Optional[Path] = None,
+        meta_file: Optional[Path] = None,
+        notify_fn: Optional[Callable[[str, str], None]] = None,
+    ) -> None:
+        self._lock = threading.Lock()
+        self._notify_fn = notify_fn
+        self._profile_dir = Path(profile_dir or DEFAULT_PROFILE_DIR)
+        self._meta_file = Path(meta_file or DEFAULT_META_FILE)
+
+        self._cmd_queue: "queue.Queue[Tuple[str, Any]]" = queue.Queue()
+        self._shutdown_flag = False
+        self._stop_flag = False
+        self._skip_flag = False
+
+        # Playwright objects (ONLY touched by self._thread!)
+        self._pw: Any = None
+        self._context: Any = None
+        self._page: Any = None
+        self._headless_mode: bool = False
+
+        # Live browser state
+        self._browser_open: bool = False
+        self._logged_in: bool = False
+        self._has_chat: bool = False
+        self._chat_title: str = ""
+        self._last_chat_url: str = ""
+        self._last_chat_title: str = DEFAULT_BOT_TITLE
+        self._browser_error: str = ""
+        self._load_meta()
+
+        # Queue state
+        self._reset_queue_state()
+
+        # Dedicated Playwright thread (started lazily on first browser/batch command)
+        self._thread: Optional[threading.Thread] = None
+
+    def _ensure_thread(self) -> None:
+        if self._thread is None or not self._thread.is_alive():
+            self._shutdown_flag = False
+            self._thread = threading.Thread(
+                target=self._worker_loop, name="ghepclip-tele-pw", daemon=True
+            )
+            self._thread.start()
+
+    def _load_meta(self) -> None:
+        try:
+            if self._meta_file.is_file():
+                d = json.loads(self._meta_file.read_text(encoding="utf-8"))
+                if d.get("last_chat_url"):
+                    self._last_chat_url = str(d["last_chat_url"])
+                if d.get("last_chat_title"):
+                    self._last_chat_title = str(d["last_chat_title"])
+        except Exception:
+            pass
+
+    def _save_meta(self) -> None:
+        try:
+            self._meta_file.write_text(
+                json.dumps(
+                    {
+                        "last_chat_url": self._last_chat_url,
+                        "last_chat_title": self._last_chat_title,
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
+        except Exception:
+            pass
+
+    def _reset_queue_state(self) -> None:
+        self._running = False
+        self._paused = False
+        self._pause_reason = ""
+        self._done = False
+        self._cancelled = False
+        self._prompt = ""
+        self._output_dir = ""
+        self._delay_sec = 4
+        self._timeout_sec = 300
+        self._aspect_ratio = "9:16"
+        self._duration = "10s"
+        self._quality = "1080p"
+        self._bot_profile = "grok_studio"
+        self._auto_retry_end = True
+        self._headless_pref = False
+        self._started_at = 0.0
+        self._finished_at = 0.0
+        self._consecutive_fails = 0
+        self._items: List[TelePwItem] = []
+        self._logs: List[str] = []
+
+    def _log(self, msg: str) -> None:
+        ts = time.strftime("%H:%M:%S")
+        with self._lock:
+            self._logs.append(f"[{ts}] {msg}")
+            if len(self._logs) > 260:
+                self._logs = self._logs[-260:]
+
+    # -------------------------------------------------------------------------
+    # PUBLIC API (called from HTTP threads — 100% thread-safe)
+    # -------------------------------------------------------------------------
+    def open_browser(self, headless: bool = False, force_relaunch: bool = False) -> Dict[str, Any]:
+        if not PLAYWRIGHT_AVAILABLE:
+            raise RuntimeError(f"Chưa có Playwright: {_PLAYWRIGHT_ERR}")
+        with self._lock:
+            self._headless_pref = bool(headless)
+            self._browser_error = ""
+        self._ensure_thread()
+        self._cmd_queue.put(("open_browser", {"headless": bool(headless), "force_relaunch": bool(force_relaunch)}))
+        return self.status()
+
+    def close_browser(self) -> Dict[str, Any]:
+        self._stop_flag = True
+        if self._thread is not None and self._thread.is_alive():
+            self._cmd_queue.put(("close_browser", None))
+        return self.status()
+
+    def shutdown(self) -> None:
+        self._stop_flag = True
+        self._shutdown_flag = True
+        if self._thread is not None and self._thread.is_alive():
+            self._cmd_queue.put(("shutdown", None))
+            self._thread.join(timeout=4.0)
+
+    def start(
+        self,
+        images: List[Dict[str, Any]],
+        prompt: str,
+        output_dir: str,
+        delay_sec: int = 4,
+        timeout_sec: int = 300,
+        skip_existing: bool = True,
+        auto_retry_end: bool = True,
+        aspect_ratio: str = "9:16",
+        duration: str = "10s",
+        quality: str = "1080p",
+        headless: bool = False,
+        bot_profile: str = "grok_studio",
+    ) -> Dict[str, Any]:
+        if not PLAYWRIGHT_AVAILABLE:
+            raise RuntimeError(f"Chưa có Playwright: {_PLAYWRIGHT_ERR}")
+        clean_prompt = (prompt or "").strip()
+        if not images:
+            raise ValueError("Hãy chọn ít nhất 1 ảnh sản phẩm.")
+        if not clean_prompt and not any(str(im.get("prompt") or "").strip() for im in images):
+            raise ValueError("Hãy nhập câu lệnh Prompt trước khi bắt đầu.")
+
+        out_dir = Path(output_dir).expanduser().resolve()
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+        with self._lock:
+            if self._running:
+                raise RuntimeError("Đang có đợt tạo video Grok đang chạy — hãy bấm Dừng trước khi tạo đợt mới.")
+            self._reset_queue_state()
+            self._running = True
+            self._stop_flag = False
+            self._skip_flag = False
+            self._prompt = clean_prompt
+            self._output_dir = str(out_dir)
+            self._delay_sec = max(2, min(30, int(delay_sec or 4)))
+            self._timeout_sec = max(120, min(900, int(timeout_sec or 300)))
+            self._aspect_ratio = str(aspect_ratio or "9:16").strip() or "9:16"
+            self._duration = str(duration or "10s").strip() or "10s"
+            self._quality = str(quality or "1080p").strip() or "1080p"
+            bp = str(bot_profile or "grok_studio").strip().lower()
+            self._bot_profile = bp if bp in BOT_PROFILES else "grok_studio"
+            self._auto_retry_end = bool(auto_retry_end)
+            self._headless_pref = bool(headless)
+            self._started_at = time.time()
+
+            batch_id = f"tpw_{int(time.time() * 1000)}"
+            used_names: Dict[str, int] = {}
+            for idx, im in enumerate(images):
+                p = Path(str(im.get("path") or "")).expanduser()
+                if not p.is_file():
+                    continue
+                row_prompt = str(im.get("prompt") or "").strip() or clean_prompt
+                batch_no = int(im.get("batch_no") or 0)
+                base_stem = p.stem
+                seen_n = used_names.get(base_stem, 0) + 1
+                used_names[base_stem] = seen_n
+                out_name = f"{base_stem}.mp4" if seen_n == 1 else f"{base_stem}_{seen_n}.mp4"
+                out_path = out_dir / out_name
+                item = TelePwItem(
+                    task_id=f"{batch_id}_{idx}",
+                    index=idx,
+                    image_path=str(p),
+                    image_name=p.name,
+                    prompt=row_prompt,
+                    output_name=out_name,
+                    output_path=str(out_path),
+                    batch_no=batch_no,
+                )
+                if skip_existing and out_path.is_file() and out_path.stat().st_size > 25000:
+                    item.status = "skipped"
+                    item.size_mb = round(out_path.stat().st_size / (1024 * 1024), 2)
+                    item.message = f"Đã có sẵn ({item.size_mb} MB)"
+                self._items.append(item)
+
+            if not self._items:
+                self._running = False
+                raise ValueError("Không tìm thấy file ảnh hợp lệ nào.")
+
+            if all(it.status == "skipped" for it in self._items):
+                self._running = False
+                self._done = True
+                self._finished_at = time.time()
+                self._logs.append(f"[{time.strftime('%H:%M:%S')}] Tất cả {len(self._items)} video đã có sẵn trong thư mục lưu.")
+                return self._snapshot_locked()
+
+            bp_label = BOT_PROFILES.get(self._bot_profile, {}).get("label", self._bot_profile)
+            self._logs.append(
+                f"[{time.strftime('%H:%M:%S')}] Bắt đầu tạo {len(self._items)} video trên {bp_label} "
+                f"({self._aspect_ratio} | {self._duration} | {self._quality}, chờ tối đa {self._timeout_sec}s)."
+            )
+
+        self._ensure_thread()
+        self._cmd_queue.put(("run_batch", None))
+        return self.status()
+
+    def pause(self, reason: str = "Tạm dừng theo yêu cầu") -> Dict[str, Any]:
+        with self._lock:
+            self._paused = True
+            self._pause_reason = reason
+            self._logs.append(f"[{time.strftime('%H:%M:%S')}] ⏸ {reason}")
+            return self._snapshot_locked()
+
+    def resume(self) -> Dict[str, Any]:
+        with self._lock:
+            self._paused = False
+            self._pause_reason = ""
+            self._consecutive_fails = 0
+            self._logs.append(f"[{time.strftime('%H:%M:%S')}] ▶ Tiếp tục tạo video Grok...")
+            return self._snapshot_locked()
+
+    def skip_current(self) -> Dict[str, Any]:
+        self._skip_flag = True
+        self._log("⏭ Yêu cầu bỏ qua clip hiện tại...")
+        return self.status()
+
+    def cancel(self) -> Dict[str, Any]:
+        self._stop_flag = True
+        with self._lock:
+            self._cancelled = True
+            self._running = False
+            self._paused = False
+            self._done = True
+            self._finished_at = time.time()
+            for it in self._items:
+                if it.status in ("pending", "running"):
+                    it.status = "error"
+                    it.message = "Đã dừng theo yêu cầu"
+            self._logs.append(f"[{time.strftime('%H:%M:%S')}] ✕ Đã dừng toàn bộ hàng đợi Grok.")
+            return self._snapshot_locked()
+
+    def update_prompt(self, new_prompt: str) -> Dict[str, Any]:
+        clean = (new_prompt or "").strip()
+        if not clean:
+            raise ValueError("Câu lệnh Prompt mới không được để trống.")
+        with self._lock:
+            self._prompt = clean
+            for it in self._items:
+                if it.status in ("pending", "error"):
+                    it.prompt = clean
+            self._logs.append(f"[{time.strftime('%H:%M:%S')}] ✎ Đã cập nhật Prompt chung cho các clip đang chờ.")
+            return self._snapshot_locked()
+
+    def update_item_prompt(self, task_id: str, new_prompt: str) -> Dict[str, Any]:
+        clean = (new_prompt or "").strip()
+        with self._lock:
+            for it in self._items:
+                if it.task_id == task_id:
+                    it.prompt = clean or self._prompt
+                    break
+            return self._snapshot_locked()
+
+    def retry_failed(self) -> Dict[str, Any]:
+        need_start = False
+        with self._lock:
+            cnt = 0
+            for it in self._items:
+                if it.status == "error":
+                    it.status = "pending"
+                    it.retries = 0
+                    it.message = "↻ Chờ tạo lại..."
+                    cnt += 1
+            if cnt == 0:
+                return self._snapshot_locked()
+            self._stop_flag = False
+            self._skip_flag = False
+            self._cancelled = False
+            self._done = False
+            self._paused = False
+            self._consecutive_fails = 0
+            if not self._running:
+                self._running = True
+                need_start = True
+            self._logs.append(f"[{time.strftime('%H:%M:%S')}] ↻ Xếp lịch chạy lại {cnt} video lỗi.")
+        if need_start:
+            self._ensure_thread()
+            self._cmd_queue.put(("run_batch", None))
+        return self.status()
+
+    def retry_single(self, task_id: str, new_prompt: Optional[str] = None) -> Dict[str, Any]:
+        need_start = False
+        with self._lock:
+            target: Optional[TelePwItem] = None
+            for it in self._items:
+                if it.task_id == task_id:
+                    target = it
+                    break
+            if target is None:
+                raise ValueError("Không tìm thấy dòng cần chạy lại.")
+            if new_prompt is not None and new_prompt.strip():
+                target.prompt = new_prompt.strip()
+            target.status = "pending"
+            target.retries = 0
+            target.message = "↻ Đang chờ tạo lại..."
+            target.elapsed_sec = 0.0
+            self._stop_flag = False
+            self._skip_flag = False
+            self._cancelled = False
+            self._done = False
+            self._paused = False
+            self._consecutive_fails = 0
+            if not self._running:
+                self._running = True
+                need_start = True
+            self._logs.append(f"[{time.strftime('%H:%M:%S')}] ↻ Chạy lại riêng dòng #{target.index + 1}: {target.image_name}")
+        if need_start:
+            self._ensure_thread()
+            self._cmd_queue.put(("run_batch", None))
+        return self.status()
+
+    def clear_done(self) -> Dict[str, Any]:
+        with self._lock:
+            self._items = [it for it in self._items if it.status not in ("done", "skipped")]
+            for idx, it in enumerate(self._items):
+                it.index = idx
+            if not self._items:
+                self._running = False
+                self._done = False
+                self._paused = False
+            return self._snapshot_locked()
+
+    def clear_session(self) -> Dict[str, Any]:
+        self._stop_flag = True
+        with self._lock:
+            self._reset_queue_state()
+            return self._snapshot_locked()
+
+    def status(self) -> Dict[str, Any]:
+        with self._lock:
+            return self._snapshot_locked()
+
+    def snapshot(self) -> Dict[str, Any]:
+        return self.status()
+
+    def trash_completed_sources(self) -> Dict[str, Any]:
+        with self._lock:
+            if self._running:
+                raise RuntimeError("Đang chạy tạo video — hãy đợi xong hoặc bấm Dừng trước khi xoá ảnh gốc.")
+            targets: List[str] = []
+            seen: set = set()
+            for it in self._items:
+                if it.status in ("done", "skipped"):
+                    p = str(it.image_path or "").strip()
+                    out_p = str(it.output_path or "").strip()
+                    if p and p != out_p and p not in seen and os.path.isfile(p):
+                        seen.add(p)
+                        targets.append(p)
+
+        trashed = 0
+        failed = 0
+        is_win = os.name == "nt" or sys.platform == "win32"
+        if is_win and targets:
+            escaped = ",".join("'" + t.replace("'", "''") + "'" for t in targets)
+            ps = (
+                "Add-Type -AssemblyName Microsoft.VisualBasic; "
+                f"$files = @({escaped}); "
+                "foreach ($f in $files) { "
+                "if (Test-Path -LiteralPath $f) { "
+                "[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($f, 'OnlyErrorDialogs', 'SendToRecycleBin') "
+                "} }"
+            )
+            try:
+                cf = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                subprocess.run(
+                    ["powershell", "-NoProfile", "-Command", ps],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=cf,
+                    timeout=30,
+                    check=False,
+                )
+            except Exception:
+                pass
+            for t in targets:
+                if not os.path.exists(t):
+                    trashed += 1
+                else:
+                    failed += 1
+        elif targets:
+            trash_dir = Path.home() / ".Trash"
+            trash_dir.mkdir(parents=True, exist_ok=True)
+            for t in targets:
+                try:
+                    src = Path(t)
+                    dst = trash_dir / src.name
+                    if dst.exists():
+                        dst = trash_dir / f"{src.stem}_{int(time.time() * 1000)}{src.suffix}"
+                    shutil.move(str(src), str(dst))
+                    trashed += 1
+                except Exception:
+                    failed += 1
+        return {"ok": True, "trashed": trashed, "failed": failed, "total_targets": len(targets)}
+
+    def _snapshot_locked(self) -> Dict[str, Any]:
+        total = len(self._items)
+        succeeded = sum(1 for it in self._items if it.status == "done")
+        skipped = sum(1 for it in self._items if it.status == "skipped")
+        failed = sum(1 for it in self._items if it.status == "error")
+        completed = succeeded + skipped + failed
+        pct = round((completed / total) * 100.0, 1) if total else 0.0
+        elapsed = 0.0
+        if self._started_at:
+            end_t = self._finished_at if (self._done and self._finished_at) else time.time()
+            elapsed = round(max(0.0, end_t - self._started_at), 1)
+        ready = bool(self._browser_open and self._logged_in)
+        return {
+            "engine": "playwright_web_k",
+            "playwright_available": PLAYWRIGHT_AVAILABLE,
+            "browser_open": self._browser_open,
+            "logged_in": self._logged_in,
+            "has_chat": self._has_chat,
+            "headless": self._headless_mode,
+            "browser_error": self._browser_error,
+            # Backwards-compatible keys for UI badges:
+            "extension_connected": ready,
+            "extension_url": self._last_chat_url or TELEGRAM_WEB_K_URL,
+            "chat_title": self._chat_title or (self._last_chat_title if ready else ""),
+            "running": self._running,
+            "paused": self._paused,
+            "pause_reason": self._pause_reason,
+            "done": self._done,
+            "cancelled": self._cancelled,
+            "output_dir": self._output_dir,
+            "delay_sec": self._delay_sec,
+            "timeout_sec": self._timeout_sec,
+            "aspect_ratio": self._aspect_ratio,
+            "duration": self._duration,
+            "quality": self._quality,
+            "bot_profile": self._bot_profile,
+            "auto_retry_end": self._auto_retry_end,
+            "total": total,
+            "completed": completed,
+            "succeeded": succeeded,
+            "skipped": skipped,
+            "failed": failed,
+            "overall_progress": pct,
+            "elapsed_sec": elapsed,
+            "items": [
+                {
+                    "task_id": it.task_id,
+                    "index": it.index,
+                    "image_path": it.image_path,
+                    "image_name": it.image_name,
+                    "prompt": it.prompt,
+                    "batch_no": it.batch_no,
+                    "output_name": it.output_name,
+                    "output_path": it.output_path,
+                    "status": it.status,
+                    "message": it.message,
+                    "started_at": it.started_at,
+                    "elapsed_sec": it.elapsed_sec,
+                    "size_mb": it.size_mb,
+                    "retries": it.retries,
+                }
+                for it in self._items
+            ],
+            "logs": list(self._logs[-100:]),
+        }
+
+    # -------------------------------------------------------------------------
+    # PLAYWRIGHT WORKER THREAD INTERNALS (ONLY RUN ON self._thread!)
+    # -------------------------------------------------------------------------
+    def _is_page_alive(self) -> bool:
+        if self._page is None or self._context is None:
+            return False
+        try:
+            return not self._page.is_closed()
+        except Exception:
+            return False
+
+    def _remember_chat_from_state(self, st: Dict[str, Any]) -> None:
+        url = str(st.get("url") or "").strip()
+        title = str(st.get("peerTitle") or "").strip()
+        if st.get("loggedIn") and st.get("hasChatInput") and "#" in url and url.lower().startswith("http"):
+            changed = (url != self._last_chat_url) or (title and title != self._last_chat_title)
+            if changed:
+                self._last_chat_url = url
+                if title:
+                    self._last_chat_title = title
+                self._save_meta()
+
+    def _poll_browser_state(self) -> Dict[str, Any]:
+        if not self._is_page_alive():
+            with self._lock:
+                self._browser_open = False
+                self._logged_in = False
+                self._has_chat = False
+                self._chat_title = ""
+            return {}
+        try:
+            st = self._page.evaluate(_JS_GET_PAGE_STATE) or {}
+            self._remember_chat_from_state(st)
+            with self._lock:
+                self._browser_open = True
+                self._logged_in = bool(st.get("loggedIn"))
+                self._has_chat = bool(st.get("hasChatInput"))
+                self._chat_title = str(st.get("peerTitle") or "")
+            return st
+        except Exception:
+            with self._lock:
+                self._browser_open = self._is_page_alive()
+            return {}
+
+    def _close_browser_internal(self) -> None:
+        try:
+            if self._context is not None:
+                self._context.close()
+        except Exception:
+            pass
+        try:
+            if self._pw is not None:
+                self._pw.stop()
+        except Exception:
+            pass
+        self._page = None
+        self._context = None
+        self._pw = None
+        with self._lock:
+            self._browser_open = False
+            self._logged_in = False
+            self._has_chat = False
+            self._chat_title = ""
+        try:
+            reclaimed = clean_tele_profile_caches(self._profile_dir)
+            if reclaimed >= 20.0:
+                self._log(f"🧹 Đã tự dọn {reclaimed:.0f} MB cache video tạm của Telegram Web (giữ nguyên đăng nhập).")
+        except Exception:
+            pass
+
+    def _launch_context(self, headless: bool) -> bool:
+        self._close_browser_internal()
+        self._profile_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            reclaimed = clean_tele_profile_caches(self._profile_dir)
+            if reclaimed >= 20.0:
+                self._log(f"🧹 Đã tự dọn {reclaimed:.0f} MB cache video tạm trước khi mở Telegram Web.")
+        except Exception:
+            pass
+        mode_lbl = "chế độ ẨN (chạy ngầm 100%)" if headless else "cửa sổ Chrome riêng"
+        self._log(f"🌐 Đang mở Telegram Web K ({mode_lbl})...")
+
+        self._pw = sync_playwright().start()
+        launch_args = ["--disable-blink-features=AutomationControlled"]
+        if headless or sys.platform == "darwin":
+            launch_args.append("--window-size=1280,820")
+        else:
+            launch_args.append("--start-maximized")
+
+        last_err: Optional[Exception] = None
+        for channel in ("chrome", "msedge", None):
+            try:
+                kwargs: Dict[str, Any] = {
+                    "user_data_dir": str(self._profile_dir),
+                    "headless": bool(headless),
+                    "accept_downloads": True,
+                    "args": launch_args,
+                }
+                if headless:
+                    kwargs["viewport"] = {"width": 1360, "height": 860}
+                    kwargs["device_scale_factor"] = 1
+                    kwargs["user_agent"] = _desktop_user_agent()
+                else:
+                    kwargs["no_viewport"] = True
+                if channel:
+                    kwargs["channel"] = channel
+                self._context = self._pw.chromium.launch_persistent_context(**kwargs)
+                break
+            except Exception as exc:
+                last_err = exc
+                self._context = None
+
+        if self._context is None:
+            self._close_browser_internal()
+            err_msg = f"Không mở được Chrome/Edge: {last_err}"
+            with self._lock:
+                self._browser_error = err_msg
+            self._log(f"[!] {err_msg}")
+            return False
+
+        self._headless_mode = bool(headless)
+        self._page = self._context.pages[0] if self._context.pages else self._context.new_page()
+        with self._lock:
+            self._browser_open = True
+            self._browser_error = ""
+        return True
+
+    def _resolve_target_url(self) -> str:
+        c = str(self._last_chat_url or "").strip()
+        if c.lower().startswith("https://web.telegram.org/k/") and "#" in c:
+            return c
+        return f"{TELEGRAM_WEB_K_URL}{DEFAULT_BOT_HASH_FALLBACK}"
+
+    def _wait_headless_ready(self) -> str:
+        deadline = time.time() + 36.0
+        auth_seen_since = 0.0
+        logged_in_since = 0.0
+        ready_since = 0.0
+        tried_chatlist_click = False
+
+        while time.time() < deadline:
+            if self._shutdown_flag:
+                return "stopped"
+            if not self._is_page_alive():
+                return "need_qr"
+            try:
+                st = self._page.evaluate(_JS_GET_PAGE_STATE) or {}
+            except Exception:
+                time.sleep(0.55)
+                continue
+
+            if st.get("authVisible"):
+                ready_since = 0.0
+                if auth_seen_since == 0.0:
+                    auth_seen_since = time.time()
+                elif time.time() - auth_seen_since >= 3.0:
+                    return "need_qr"
+            else:
+                auth_seen_since = 0.0
+
+            if st.get("loggedIn"):
+                if logged_in_since == 0.0:
+                    logged_in_since = time.time()
+                if st.get("hasChatInput") and st.get("hasAttachBtn") and not st.get("isSyncing"):
+                    if ready_since == 0.0:
+                        ready_since = time.time()
+                    if time.time() - ready_since >= 1.6:
+                        self._remember_chat_from_state(st)
+                        return "ready"
+                else:
+                    ready_since = 0.0
+
+                if not st.get("hasChatInput") and not tried_chatlist_click and (time.time() - logged_in_since >= 4.0):
+                    tried_chatlist_click = True
+                    try:
+                        picked = str(
+                            self._page.evaluate(_JS_OPEN_CHAT_FROM_LIST, self._last_chat_title or DEFAULT_BOT_TITLE)
+                            or ""
+                        ).strip()
+                        if picked:
+                            self._log(f"↳ Đang tự mở khung chat '{picked}' trong chế độ chạy ẩn...")
+                            time.sleep(1.6)
+                            continue
+                    except Exception:
+                        pass
+                if not st.get("hasChatInput") and tried_chatlist_click and (time.time() - logged_in_since >= 14.0):
+                    return "need_chat"
+            time.sleep(0.5)
+
+        try:
+            st = self._page.evaluate(_JS_GET_PAGE_STATE) or {}
+            if st.get("loggedIn") and st.get("hasChatInput"):
+                self._remember_chat_from_state(st)
+                return "ready"
+            if st.get("loggedIn"):
+                return "need_chat"
+        except Exception:
+            pass
+        return "need_qr"
+
+    def _wait_chat_fully_ready(self, timeout: float = 25.0, settle_sec: float = 1.6) -> Dict[str, Any]:
+        deadline = time.time() + max(4.0, float(timeout))
+        stable_since = 0.0
+        logged_sync = False
+        last_st: Dict[str, Any] = {}
+        while time.time() < deadline:
+            if self._stop_flag or self._shutdown_flag:
+                return last_st
+            if not self._is_page_alive():
+                return {}
+            try:
+                st = self._page.evaluate(_JS_GET_PAGE_STATE) or {}
+                last_st = st
+            except Exception:
+                time.sleep(0.5)
+                continue
+            if st.get("loggedIn") and st.get("hasChatInput") and st.get("hasAttachBtn") and not st.get("isSyncing"):
+                if stable_since == 0.0:
+                    stable_since = time.time()
+                if time.time() - stable_since >= settle_sec:
+                    self._remember_chat_from_state(st)
+                    return st
+            else:
+                stable_since = 0.0
+                if st.get("isSyncing") and not logged_sync:
+                    logged_sync = True
+                    self._log("⏳ Telegram Web đang đồng bộ — chờ tải xong hoàn toàn...")
+            time.sleep(0.5)
+        return last_st
+
+    def _ensure_browser(self, headless: bool = False, force_relaunch: bool = False) -> bool:
+        if self._is_page_alive():
+            self._poll_browser_state()
+            if not force_relaunch and self._headless_mode == bool(headless):
+                if not self._headless_mode:
+                    try:
+                        self._page.bring_to_front()
+                    except Exception:
+                        pass
+                return True
+            self._close_browser_internal()
+            time.sleep(0.4)
+
+        if not self._launch_context(headless=bool(headless)):
+            return False
+
+        target_url = self._resolve_target_url()
+        try:
+            self._page.goto(target_url, wait_until="domcontentloaded", timeout=45000)
+        except Exception as exc:
+            self._log(f"[!] Lỗi tải Telegram Web K: {exc}")
+
+        if headless:
+            readiness = self._wait_headless_ready()
+            if readiness == "ready":
+                self._poll_browser_state()
+                self._log(f"✓ Chrome đang chạy ẨN hoàn toàn — đã sẵn sàng trên '{self._chat_title or DEFAULT_BOT_TITLE}'!")
+                return True
+            if readiness == "stopped":
+                return False
+            if readiness == "need_qr":
+                self._log("⚠ Chưa đăng nhập Telegram → tự mở cửa sổ Chrome để bạn quét mã QR 1 lần (sau đó sẽ chạy ẩn)!")
+            else:
+                self._log("⚠ Chưa chọn khung chat Bot → tự mở Chrome để bạn bấm chọn Bot Grok 1 lần!")
+            self._close_browser_internal()
+            time.sleep(0.4)
+            if not self._launch_context(headless=False):
+                return False
+            try:
+                self._page.goto(target_url, wait_until="domcontentloaded", timeout=45000)
+            except Exception:
+                pass
+            self._poll_browser_state()
+            return True
+
+        self._log("✓ Đã mở Telegram Web K! Quét QR (nếu lần đầu) — tool tự nhớ đăng nhập cho mọi lần sau.")
+        # Auto-click Grok chat once logged in on visible open
+        time.sleep(1.2)
+        st = self._poll_browser_state()
+        if st.get("loggedIn") and not st.get("hasChatInput"):
+            try:
+                picked = str(
+                    self._page.evaluate(_JS_OPEN_CHAT_FROM_LIST, self._last_chat_title or DEFAULT_BOT_TITLE) or ""
+                ).strip()
+                if picked:
+                    self._log(f"↳ Đã tự mở sẵn khung chat '{picked}'!")
+                    time.sleep(1.0)
+                    self._poll_browser_state()
+            except Exception:
+                pass
+        return True
+
+    def _worker_loop(self) -> None:
+        try:
+            while not self._shutdown_flag:
+                try:
+                    cmd, payload = self._cmd_queue.get(timeout=1.4)
+                except queue.Empty:
+                    self._poll_browser_state()
+                    continue
+
+                if cmd == "shutdown":
+                    break
+                elif cmd == "close_browser":
+                    self._close_browser_internal()
+                elif cmd == "open_browser":
+                    opts = payload or {}
+                    self._ensure_browser(
+                        headless=bool(opts.get("headless")),
+                        force_relaunch=bool(opts.get("force_relaunch")),
+                    )
+                elif cmd == "run_batch":
+                    self._execute_queue()
+                    self._poll_browser_state()
+        finally:
+            self._close_browser_internal()
+
+    # -------------------------------------------------------------------------
+    # 8-STEP SEQUENTIAL TELEGRAM WEB K AUTOMATION
+    # -------------------------------------------------------------------------
+    def _sleep_cancelable(self, sec: float) -> bool:
+        end = time.time() + max(0.0, sec)
+        while time.time() < end:
+            if self._stop_flag or self._shutdown_flag or self._skip_flag:
+                return False
+            time.sleep(min(0.2, max(0.02, end - time.time())))
+        return not (self._stop_flag or self._shutdown_flag or self._skip_flag)
+
+    def _wait_if_paused(self) -> bool:
+        while True:
+            if self._stop_flag or self._shutdown_flag:
+                return False
+            with self._lock:
+                paused = self._paused
+            if not paused:
+                return True
+            time.sleep(0.35)
+
+    def _snapshot_msgs(self) -> List[Dict[str, Any]]:
+        try:
+            return list(self._page.evaluate(_JS_SNAPSHOT_MESSAGES) or [])
+        except Exception:
+            return []
+
+    def _max_mid(self) -> int:
+        snaps = self._snapshot_msgs()
+        return int(snaps[-1]["mid"]) if snaps else 0
+
+    def _active_chat_locator(self):
+        page = self._page
+        for sel in (
+            "#column-center .chat.active",
+            ".chats-container .chat.active",
+            "#column-center .chat:visible",
+            "#column-center",
+        ):
+            try:
+                loc = page.locator(sel).first
+                if loc.count() > 0 and loc.is_visible():
+                    return loc
+            except Exception:
+                continue
+        return page
+
+    def _dismiss_stale_overlays(self) -> None:
+        page = self._page
+        for _ in range(2):
+            try:
+                has_any = False
+                for sel in (".media-viewer-whole", ".popup.active", ".btn-menu.active"):
+                    loc = page.locator(sel).first
+                    if loc.count() > 0 and loc.is_visible():
+                        has_any = True
+                        break
+                if not has_any:
+                    break
+                page.keyboard.press("Escape")
+                time.sleep(0.4)
+            except Exception:
+                break
+
+    def _send_chat_text(self, text: str) -> bool:
+        try:
+            self._dismiss_stale_overlays()
+            chat = self._active_chat_locator()
+            inp = chat.locator(".chat-input .input-message-input[contenteditable='true']:visible").first
+            if inp.count() == 0:
+                inp = self._page.locator(".chat-input .input-message-input[contenteditable='true']:visible").first
+            inp.wait_for(state="visible", timeout=6000)
+            inp.click(timeout=4000)
+            time.sleep(0.25)
+            self._page.keyboard.insert_text(text)
+            time.sleep(0.3)
+            self._page.keyboard.press("Enter")
+            time.sleep(0.4)
+            return True
+        except Exception:
+            return False
+
+    def _click_mode_menu_option(self, msg: Dict[str, Any]) -> bool:
+        for b_idx, b_txt in enumerate(msg.get("btns") or []):
+            low = b_txt.lower()
+            if "1 ảnh" in low and "nhiều ảnh" not in low:
+                self._sleep_cancelable(0.45)
+                self._page.evaluate(_JS_CLICK_BUBBLE_INLINE_BTN, [msg["mid"], b_idx])
+                self._log(f"  ↳ Đã bấm '{b_txt}' — sẵn sàng gửi ảnh...")
+                self._sleep_cancelable(1.6)
+                return True
+        return False
+
+    def _step1_open_create_video_mode(self) -> Tuple[str, str]:
+        self._dismiss_stale_overlays()
+        try:
+            self._page.evaluate(_JS_SCROLL_CHAT_BOTTOM)
+            self._sleep_cancelable(0.35)
+        except Exception:
+            pass
+
+        snaps_now = self._snapshot_msgs()
+        if snaps_now and snaps_now[-1].get("isIn"):
+            last_kind, _ = classify_bot_text(snaps_now[-1]["text"], snaps_now[-1]["btns"])
+            if last_kind == "mode_menu" and self._click_mode_menu_option(snaps_now[-1]):
+                return ("ok", "")
+
+        before_mid = self._max_mid()
+        clicked = False
+        try:
+            clicked = bool(self._page.evaluate(_JS_CLICK_REPLY_KEYBOARD_BTN, "tạo video"))
+        except Exception:
+            clicked = False
+
+        if not clicked:
+            try:
+                chat = self._active_chat_locator()
+                toggle = chat.locator(".chat-input .toggle-reply-markup:visible, .chat-input .reply-markup-toggle:visible").first
+                if toggle.count() > 0 and toggle.is_visible():
+                    toggle.click(timeout=3000)
+                    self._sleep_cancelable(0.8)
+                    clicked = bool(self._page.evaluate(_JS_CLICK_REPLY_KEYBOARD_BTN, "tạo video"))
+            except Exception:
+                pass
+
+        if not clicked:
+            return ("no_button", "")
+
+        deadline = time.time() + 14.0
+        saw_reply = False
+        while time.time() < deadline and not self._stop_flag and not self._skip_flag:
+            for msg in reversed(self._snapshot_msgs()):
+                if msg["mid"] <= before_mid or not msg["isIn"]:
+                    continue
+                saw_reply = True
+                kind, detail = classify_bot_text(msg["text"], msg["btns"])
+                if kind == "quota_exhausted":
+                    return ("quota_exhausted", detail or "Hết lượt / Cần gia hạn")
+                if kind == "rate_limit":
+                    return ("rate_limit", detail or "Bot báo quá tải / quá nhanh")
+                if kind == "mode_menu":
+                    self._click_mode_menu_option(msg)
+                    return ("ok", "")
+            self._sleep_cancelable(0.5)
+
+        if self._stop_flag or self._skip_flag:
+            return ("stopped", "Đã dừng")
+        if saw_reply:
+            self._sleep_cancelable(1.0)
+            return ("ok", "")
+        return ("no_reply", "Bot không phản hồi '🎥 Tạo Video' sau 14s")
+
+    def _find_visible_photo_menu_item(self):
+        page = self._page
+        for sel in (
+            ".btn-menu.active .btn-menu-item:has-text('Photo or Video'):visible",
+            ".btn-menu.active .btn-menu-item:has-text('Ảnh hoặc Video'):visible",
+            ".btn-menu.active .btn-menu-item:has-text('Hình ảnh hoặc Video'):visible",
+            ".btn-menu.was-open .btn-menu-item:has-text('Photo or Video'):visible",
+            ".btn-menu.was-open .btn-menu-item:has-text('Ảnh hoặc Video'):visible",
+            ".btn-menu.was-open .btn-menu-item:has-text('Hình ảnh hoặc Video'):visible",
+            ".btn-menu.active .btn-menu-item:has-text('Photo'):visible",
+            ".btn-menu.active .btn-menu-item:has-text('Ảnh'):visible",
+            ".btn-menu.active .btn-menu-item:has(.tgico-image):visible",
+            ".btn-menu.active .btn-menu-item:has(.icon-photo):visible",
+            ".attach-file .btn-menu.active .btn-menu-item:visible",
+            ".chat-input .btn-menu.active .btn-menu-item:visible",
+            ".btn-menu .btn-menu-item:has-text('Photo or Video'):visible",
+            ".btn-menu .btn-menu-item:has-text('Ảnh hoặc Video'):visible",
+        ):
+            try:
+                loc = page.locator(sel).first
+                if loc.count() > 0 and loc.is_visible():
+                    return loc
+            except Exception:
+                continue
+        return None
+
+    def _paste_or_drop_image_fallback(self, abs_path: str) -> bool:
+        """Direct DataTransfer Paste/Drop onto Telegram Web K chat (works in ANY language & even behind windows!)."""
+        try:
+            raw = Path(abs_path).read_bytes()
+            b64 = base64.b64encode(raw).decode("ascii")
+            mime = mimetypes.guess_type(abs_path)[0] or "image/jpeg"
+            fname = os.path.basename(abs_path)
+            self._page.evaluate(
+                """([b64, mime, fname]) => {
+                  const bin = atob(b64);
+                  const arr = new Uint8Array(bin.length);
+                  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+                  const file = new File([new Blob([arr], { type: mime })], fname, { type: mime });
+                  const inp = document.querySelector('#column-center .chat.active .input-message-input[contenteditable="true"]')
+                    || document.querySelector('.chat-input .input-message-input[contenteditable="true"]');
+                  if (inp) {
+                    inp.focus();
+                    const dt = new DataTransfer();
+                    dt.items.add(file);
+                    try { inp.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt })); } catch (e) {}
+                  }
+                  const dropTgt = document.querySelector('#column-center .chat.active') || document.querySelector('#column-center') || document.body;
+                  if (dropTgt) {
+                    const dt2 = new DataTransfer();
+                    dt2.items.add(file);
+                    try {
+                      dropTgt.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dt2 }));
+                      dropTgt.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt2 }));
+                      dropTgt.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt2 }));
+                    } catch (e) {}
+                  }
+                }""",
+                [b64, mime, fname],
+            )
+            popup = self._page.locator(".popup.active:visible").first
+            popup.wait_for(state="visible", timeout=8000)
+            return True
+        except Exception:
+            return False
+
+    def _step2_3_upload_photo_and_prompt(self, img_path: str, prompt_text: str) -> None:
+        page = self._page
+        abs_path = os.path.abspath(img_path)
+        if not os.path.isfile(abs_path):
+            raise FileNotFoundError(f"Không thấy file ảnh: {abs_path}")
+
+        before_mid = self._max_mid()
+        popup = page.locator(".popup.active:visible").first
+
+        popup_opened = False
+        last_err: Optional[Exception] = None
+        for open_try in range(1, 4):
+            if self._stop_flag or self._skip_flag:
+                raise RuntimeError("Đã dừng/bỏ qua")
+            self._dismiss_stale_overlays()
+            self._sleep_cancelable(0.35)
+            try:
+                chat = self._active_chat_locator()
+                attach_loc = chat.locator(
+                    ".chat-input .attach-file:visible, .chat-input .btn-menu-toggle.attach-file:visible"
+                ).first
+                if attach_loc.count() == 0:
+                    attach_loc = page.locator(
+                        ".chat-input .attach-file:visible, .chat-input .btn-menu-toggle.attach-file:visible"
+                    ).first
+                attach_loc.wait_for(state="visible", timeout=10000)
+
+                photo_btn = self._find_visible_photo_menu_item()
+                if photo_btn is None:
+                    try:
+                        page.mouse.move(12, 12)
+                        time.sleep(0.12)
+                        attach_loc.hover(timeout=5000)
+                    except Exception:
+                        pass
+                    hover_end = time.time() + 1.2
+                    while time.time() < hover_end:
+                        photo_btn = self._find_visible_photo_menu_item()
+                        if photo_btn is not None:
+                            break
+                        time.sleep(0.15)
+
+                if photo_btn is None:
+                    attach_loc.click(timeout=5000)
+                    click_end = time.time() + 2.2
+                    while time.time() < click_end:
+                        photo_btn = self._find_visible_photo_menu_item()
+                        if photo_btn is not None:
+                            break
+                        time.sleep(0.18)
+
+                if photo_btn is not None:
+                    time.sleep(0.25)
+                    with page.expect_file_chooser(timeout=10000) as fc_info:
+                        photo_btn.click(timeout=5000)
+                    fc_info.value.set_files(abs_path)
+                    popup.wait_for(state="visible", timeout=18000)
+                    popup_opened = True
+                    break
+
+                # Fallback: Direct Paste/Drop image onto Telegram Web K (bypasses 📎 menu completely!)
+                if self._paste_or_drop_image_fallback(abs_path):
+                    popup_opened = True
+                    break
+
+                raise RuntimeError(f"Chưa mở được menu 📎 (lần {open_try}/3)")
+            except Exception as exc:
+                last_err = exc
+                self._dismiss_stale_overlays()
+                self._sleep_cancelable(1.2)
+
+        if not popup_opened:
+            raise RuntimeError(f"Không mở được khung gửi ảnh: {last_err}")
+
+        self._sleep_cancelable(0.85)
+
+        clean_prompt = re.sub(r"\s*\n+\s*", " ", (prompt_text or "").strip())
+        if len(clean_prompt) > MAX_CAPTION_CHARS:
+            clean_prompt = clean_prompt[:MAX_CAPTION_CHARS].rstrip()
+
+        if clean_prompt:
+            cap_input = popup.locator(".input-field-input[contenteditable='true']:visible, [contenteditable='true']:visible").first
+            cap_input.wait_for(state="visible", timeout=8000)
+            cap_input.click(timeout=5000)
+            time.sleep(0.25)
+            page.keyboard.insert_text(clean_prompt)
+            time.sleep(0.45)
+
+        def _click_popup_send() -> bool:
+            for sel in (
+                ".popup.active .btn-send:visible",
+                ".popup.active button.btn-primary:visible",
+                ".popup.active .popup-send-photo-send:visible",
+                ".popup.active .btn-circle.btn-send:visible",
+                ".popup.active .tgico-send:visible",
+            ):
+                loc = page.locator(sel).first
+                try:
+                    if loc.count() > 0 and loc.is_visible():
+                        loc.click(timeout=4000)
+                        return True
+                except Exception:
+                    continue
+            return False
+
+        time.sleep(0.25)
+        if not _click_popup_send():
+            page.keyboard.press("Enter")
+
+        close_deadline = time.time() + 10.0
+        retried = False
+        while time.time() < close_deadline:
+            try:
+                still_open = popup.count() > 0 and popup.is_visible()
+            except Exception:
+                still_open = False
+            if not still_open:
+                break
+            if not retried and (close_deadline - time.time() <= 7.0):
+                retried = True
+                if not _click_popup_send():
+                    page.keyboard.press("Enter")
+            time.sleep(0.35)
+
+        out_deadline = time.time() + 6.0
+        while time.time() < out_deadline:
+            if self._max_mid() > before_mid:
+                break
+            time.sleep(0.35)
+        self._sleep_cancelable(0.6)
+
+    def _step4_select_settings_and_confirm(
+        self, after_mid: int, fallback_prompt: str
+    ) -> Tuple[str, str, int]:
+        deadline = time.time() + 34.0
+        settings_mid = 0
+        sent_followup = False
+
+        while time.time() < deadline:
+            if self._stop_flag or self._skip_flag:
+                return ("stopped", "Đã dừng", after_mid)
+            for msg in reversed(self._snapshot_msgs()):
+                if msg["mid"] <= after_mid or not msg["isIn"]:
+                    continue
+                kind, detail = classify_bot_text(msg["text"], msg["btns"])
+                if kind == "settings_menu":
+                    settings_mid = msg["mid"]
+                    break
+                if kind == "need_prompt" and not sent_followup and (fallback_prompt or "").strip():
+                    sent_followup = True
+                    clean_p = re.sub(r"\s*\n+\s*", " ", fallback_prompt.strip())
+                    after_mid = msg["mid"]
+                    self._send_chat_text(clean_p)
+                    deadline = time.time() + 28.0
+                    break
+                if kind in ("waiting_ack", "progress"):
+                    return ("started", detail, msg["mid"])
+                if kind == "quota_exhausted":
+                    return ("quota_exhausted", detail or "Hết lượt / Cần gia hạn", msg["mid"])
+                if kind == "rate_limit":
+                    return ("rate_limit", detail or "Bot báo quá tải", msg["mid"])
+                if kind == "failed":
+                    return ("failed", detail or "Bot báo lỗi", msg["mid"])
+            if settings_mid:
+                break
+            self._sleep_cancelable(0.55)
+
+        if not settings_mid:
+            return ("started", "", after_mid)
+
+        self._sleep_cancelable(0.55)
+        init_bubble = next((m for m in self._snapshot_msgs() if m["mid"] == settings_mid), None)
+        is_nsbot_confirm = bool(
+            init_bubble
+            and any(
+                ("tạo video 720p" in b.lower() or "tạo video 1080p" in b.lower() or "tạo video 2k" in b.lower())
+                for b in (init_bubble.get("btns") or [])
+            )
+        )
+        # On NS BOT 'Xác nhận tạo', clicking 720p/1080p/2K STARTS render immediately -> never click quality in toggle loop!
+        opts_to_toggle = (
+            ("dùng ảnh gốc", self._aspect_ratio, self._duration)
+            if is_nsbot_confirm
+            else (self._aspect_ratio, self._duration, self._quality)
+        )
+        for opt_val in opts_to_toggle:
+            if self._stop_flag or self._skip_flag:
+                return ("stopped", "Đã dừng", settings_mid)
+            bubble = next((m for m in self._snapshot_msgs() if m["mid"] == settings_mid), None)
+            if not bubble:
+                break
+            b_idx, checked = match_setting_button(bubble["btns"], opt_val)
+            if b_idx >= 0 and not checked:
+                self._page.evaluate(_JS_CLICK_BUBBLE_INLINE_BTN, [settings_mid, b_idx])
+                if not self._sleep_cancelable(1.1):
+                    return ("stopped", "Đã dừng", settings_mid)
+
+        bubble = next((m for m in self._snapshot_msgs() if m["mid"] == settings_mid), None)
+        if not bubble:
+            return ("failed", "Không thấy bảng thông số để bấm Tạo Video", settings_mid)
+        confirm_idx = find_confirm_create_button(bubble["btns"], quality=self._quality)
+        if confirm_idx < 0:
+            return ("failed", "Không tìm thấy nút Tạo Video trên bảng thông số", settings_mid)
+
+        trigger_mid = self._max_mid()
+        self._sleep_cancelable(0.4)
+        self._page.evaluate(_JS_CLICK_BUBBLE_INLINE_BTN, [settings_mid, confirm_idx])
+        self._log(f"  ↳ Đã bấm '{bubble['btns'][confirm_idx]}' — đang render Grok...")
+        self._sleep_cancelable(1.4)
+        try:
+            self._page.evaluate(_JS_SCROLL_CHAT_BOTTOM)
+        except Exception:
+            pass
+        return ("started", "", trigger_mid)
+
+    def _step5_6_wait_for_video_completion(
+        self, item: TelePwItem, after_mid: int
+    ) -> Tuple[str, int, str]:
+        t0 = time.time()
+        deadline = t0 + max(120, int(self._timeout_sec))
+        first_video_seen_at = 0.0
+        video_mid = 0
+        last_pct = ""
+        tick = 0
+
+        while time.time() < deadline:
+            if self._stop_flag or self._shutdown_flag or self._skip_flag:
+                return ("stopped", 0, "Đã dừng/bỏ qua")
+
+            tick += 1
+            if tick % 4 == 0:
+                try:
+                    self._page.evaluate(_JS_SCROLL_CHAT_BOTTOM)
+                except Exception:
+                    pass
+
+            snaps = self._snapshot_msgs()
+            completed_seen = False
+            sec = int(time.time() - t0)
+
+            for msg in snaps:
+                if msg["mid"] <= after_mid or not msg["isIn"]:
+                    continue
+                if msg["hasVideo"]:
+                    video_mid = msg["mid"]
+                    if first_video_seen_at == 0.0:
+                        first_video_seen_at = time.time()
+                kind, detail = classify_bot_text(msg["text"], msg["btns"])
+                if kind == "progress":
+                    lbl = f"⚡ Đang tạo {detail} ({sec}s)" if detail else f"⚡ Đang render Grok ({sec}s)"
+                    with self._lock:
+                        item.message = lbl
+                    if detail and detail != last_pct:
+                        last_pct = detail
+                elif kind == "waiting_ack" and not last_pct:
+                    with self._lock:
+                        item.message = f"⏳ Bot xếp hàng ({sec}s)..."
+                elif kind == "completed":
+                    completed_seen = True
+                elif kind == "quota_exhausted":
+                    return ("quota_exhausted", 0, detail or "Hết lượt / Cần gia hạn")
+                elif kind == "rate_limit":
+                    return ("rate_limit", 0, detail or "Bot báo quá tải")
+                elif kind == "failed" and not video_mid:
+                    return ("failed", 0, detail or "Bot báo lỗi tạo video")
+
+            if not last_pct and sec > 5:
+                with self._lock:
+                    if "Đang tạo" not in item.message and "xếp hàng" not in item.message:
+                        item.message = f"⚡ Đang render Grok ({sec}s)..."
+
+            if video_mid and (completed_seen or (time.time() - first_video_seen_at >= 3.0)):
+                return ("video_ready", video_mid, "")
+
+            if not self._sleep_cancelable(1.6):
+                return ("stopped", 0, "Đã dừng/bỏ qua")
+
+        return ("timeout", 0, f"Hết giờ chờ ({self._timeout_sec}s)")
+
+    def _step7_download_video(self, video_mid: int, final_path: Path) -> Path:
+        page = self._page
+        final_path.parent.mkdir(parents=True, exist_ok=True)
+        self._sleep_cancelable(1.1)
+
+        chat = self._active_chat_locator()
+        bubble = chat.locator(f'.bubble[data-mid="{video_mid}"]').first
+        if bubble.count() == 0:
+            bubble = page.locator(f'.bubble[data-mid="{video_mid}"]').first
+        bubble.scroll_into_view_if_needed(timeout=8000)
+        time.sleep(0.45)
+
+        vid_target = bubble.locator(".attachment, .media-container, video, .video-play").first
+        download = None
+        viewer = page.locator(".media-viewer-whole").first
+        try:
+            opened_viewer = False
+            for _ in range(2):
+                vid_target.click(timeout=8000)
+                try:
+                    viewer.wait_for(state="visible", timeout=9000)
+                    opened_viewer = True
+                    break
+                except Exception:
+                    time.sleep(0.8)
+            if opened_viewer:
+                time.sleep(0.85)
+                found = bool(page.evaluate(_JS_FIND_MEDIA_VIEWER_DOWNLOAD))
+                if found:
+                    dl_btn = page.locator('.media-viewer-whole [data-grok-dl-btn="1"]').first
+                    with page.expect_download(timeout=180000) as dl_info:
+                        dl_btn.click(timeout=6000)
+                    download = dl_info.value
+        except Exception as exc:
+            self._log(f"  ↳ Dự phòng chuột phải Download ({str(exc)[:60]})...")
+        finally:
+            try:
+                if page.locator(".media-viewer-whole").count() > 0:
+                    page.keyboard.press("Escape")
+                    time.sleep(0.5)
+                if page.locator(".media-viewer-whole").count() > 0:
+                    close_btn = page.locator(".media-viewer-whole .media-viewer-close").first
+                    if close_btn.count() > 0 and close_btn.is_visible():
+                        close_btn.click(timeout=2500)
+                        time.sleep(0.4)
+            except Exception:
+                pass
+
+        if download is None:
+            bubble.scroll_into_view_if_needed(timeout=8000)
+            time.sleep(0.4)
+            vid_target.click(button="right", timeout=6000)
+            time.sleep(0.7)
+            ctx_dl = page.locator(
+                ".btn-menu.contextmenu .btn-menu-item:has-text('Download'):visible, "
+                ".btn-menu.contextmenu .btn-menu-item:has-text('Tải'):visible, "
+                ".btn-menu.active .btn-menu-item:has-text('Download'):visible, "
+                ".btn-menu.active .btn-menu-item:has-text('Tải'):visible"
+            ).first
+            ctx_dl.wait_for(state="visible", timeout=6000)
+            with page.expect_download(timeout=180000) as dl_info:
+                ctx_dl.click(timeout=6000)
+            download = dl_info.value
+
+        part_path = final_path.with_suffix(".mp4.part")
+        download.save_as(str(part_path))
+        if not part_path.is_file() or part_path.stat().st_size < 20000:
+            raise RuntimeError("File video tải về chưa hợp lệ hoặc quá nhỏ.")
+        shutil.move(str(part_path), str(final_path))
+        return final_path
+
+    def _wait_for_bot_message(
+        self, after_mid: int, matcher: Callable[[Dict[str, Any]], bool], timeout: float = 20.0
+    ) -> Tuple[str, Optional[Dict[str, Any]], str]:
+        """Wait for an incoming bot message after `after_mid` satisfying `matcher(msg)`."""
+        deadline = time.time() + max(3.0, float(timeout))
+        while time.time() < deadline:
+            if self._stop_flag or self._shutdown_flag or self._skip_flag:
+                return ("stopped", None, "Đã dừng/bỏ qua")
+            for msg in reversed(self._snapshot_msgs()):
+                if msg["mid"] <= after_mid or not msg["isIn"]:
+                    continue
+                kind, detail = classify_bot_text(msg["text"], msg["btns"])
+                if kind == "quota_exhausted":
+                    return ("quota_exhausted", msg, detail or "Hết lượt / Cần mua thêm gói")
+                if kind == "rate_limit":
+                    return ("rate_limit", msg, detail or "Bot báo quá tải")
+                if matcher(msg):
+                    return ("ok", msg, "")
+            self._sleep_cancelable(0.45)
+        return ("timeout", None, "Bot phản hồi chậm hoặc chưa hiện menu tiếp theo")
+
+    def _ensure_correct_bot_chat(self) -> Dict[str, Any]:
+        """Make sure the open Telegram Web K chat matches the user's selected `self._bot_profile`."""
+        spec = BOT_PROFILES.get(self._bot_profile, BOT_PROFILES["grok_studio"])
+        kws = spec["chat_keywords"]
+        st = self._poll_browser_state()
+        cur_title = str(st.get("peerTitle") or "").lower()
+        if st.get("hasChatInput") and any(k in cur_title for k in kws):
+            return st
+        for kw in kws:
+            try:
+                picked = str(self._page.evaluate(_JS_OPEN_CHAT_FROM_LIST, kw) or "").strip()
+                if picked:
+                    self._log(f"↳ Đang tự chuyển sang khung chat '{picked}'...")
+                    st = self._wait_chat_fully_ready(timeout=15.0, settle_sec=1.3)
+                    cur_title = str(st.get("peerTitle") or "").lower()
+                    if st.get("hasChatInput") and any(k in cur_title for k in kws):
+                        return st
+            except Exception:
+                pass
+        return st
+
+    def _run_one_nsbot_clip(self, item: TelePwItem) -> Tuple[str, int, str]:
+        """
+        Execute the full NS BOT (|2| BOT Tạo Ảnh & Video) pipeline for BOTH:
+          - `nsbot_grok`: Tạo Video AI -> GROK -> Ảnh->Video -> Chế độ đơn -> Thời lượng -> Gửi ảnh -> Dán prompt -> Xác nhận tạo (720p/1080p/2K)
+          - `nsbot_omni`: Tạo Video AI -> OMNI 1.2/VEO 3 -> 4/5/6. Ảnh 10s/15s/30s -> Chế độ đơn -> Gửi ảnh -> Dán prompt -> Xác nhận tạo (720p/1080p/2K)
+        Returns `(outcome, video_mid, detail)` where outcome is `"video_ready"` | `"quota_exhausted"` | `"rate_limit"` | `"failed"` | `"stopped"`.
+        """
+        self._dismiss_stale_overlays()
+        try:
+            self._page.evaluate(_JS_SCROLL_CHAT_BOTTOM)
+            self._sleep_cancelable(0.35)
+        except Exception:
+            pass
+
+        # Step A: Open tool picker ('Tạo Video AI' reply button -> or /start)
+        with self._lock:
+            item.message = "📋 Mở menu Tạo Video AI..."
+        before_mid = self._max_mid()
+        tool_msg = None
+
+        # Check if latest Bot message ALREADY shows the tool buttons
+        snaps_now = self._snapshot_msgs()
+        if snaps_now and snaps_now[-1].get("isIn") and find_nsbot_tool_button(snaps_now[-1]["btns"], self._bot_profile) >= 0:
+            tool_msg = snaps_now[-1]
+        else:
+            clicked = False
+            try:
+                clicked = bool(self._page.evaluate(_JS_CLICK_REPLY_KEYBOARD_BTN, "tạo video ai"))
+            except Exception:
+                clicked = False
+            if not clicked:
+                try:
+                    chat = self._active_chat_locator()
+                    toggle = chat.locator(".chat-input .toggle-reply-markup:visible, .chat-input .reply-markup-toggle:visible").first
+                    if toggle.count() > 0 and toggle.is_visible():
+                        toggle.click(timeout=3000)
+                        self._sleep_cancelable(0.75)
+                        clicked = bool(self._page.evaluate(_JS_CLICK_REPLY_KEYBOARD_BTN, "tạo video ai"))
+                except Exception:
+                    pass
+            if not clicked:
+                self._send_chat_text("/start")
+            out, msg, det = self._wait_for_bot_message(
+                before_mid, lambda m: find_nsbot_tool_button(m["btns"], self._bot_profile) >= 0, timeout=18.0
+            )
+            if out != "ok" or not msg:
+                return (out if out in ("quota_exhausted", "rate_limit", "stopped") else "failed", 0, det or "Không thấy nút chọn công cụ GROK / OMNI")
+            tool_msg = msg
+
+        # Click 'Tạo video bằng GROK' or 'Tạo video OMNI 1.2 / VEO 3'
+        tool_idx = find_nsbot_tool_button(tool_msg["btns"], self._bot_profile)
+        after_tool_mid = self._max_mid()
+        self._page.evaluate(_JS_CLICK_BUBBLE_INLINE_BTN, [tool_msg["mid"], tool_idx])
+        self._log(f"  ↳ Đã bấm '{tool_msg['btns'][tool_idx]}'")
+        self._sleep_cancelable(0.7)
+
+        if self._bot_profile == "nsbot_omni":
+            # OMNI Step B1: Wait for 'Chọn kiểu video & thời lượng' (4. Ảnh 10s / 5. Ảnh 15s / 6. Ảnh 30s)
+            out, o_msg, det = self._wait_for_bot_message(
+                after_tool_mid,
+                lambda m: find_nsbot_omni_type_duration_button(m["btns"], self._duration) >= 0,
+                timeout=18.0,
+            )
+            if out != "ok" or not o_msg:
+                return (out if out in ("quota_exhausted", "rate_limit", "stopped") else "failed", 0, det or "Không thấy menu chọn Ảnh 10s/15s/30s của OMNI")
+            b_idx = find_nsbot_omni_type_duration_button(o_msg["btns"], self._duration)
+            after_type_mid = self._max_mid()
+            self._page.evaluate(_JS_CLICK_BUBBLE_INLINE_BTN, [o_msg["mid"], b_idx])
+            self._log(f"  ↳ OMNI: Đã chọn '{o_msg['btns'][b_idx]}'")
+            self._sleep_cancelable(0.7)
+
+            # OMNI Step B2: Wait for 'Chọn chế độ tạo video' -> '1. Chế độ đơn'
+            out, m_msg, det = self._wait_for_bot_message(
+                after_type_mid,
+                lambda m: find_nsbot_single_mode_button(m["btns"]) >= 0,
+                timeout=18.0,
+            )
+            if out != "ok" or not m_msg:
+                return (out if out in ("quota_exhausted", "rate_limit", "stopped") else "failed", 0, det or "Không thấy nút Chế độ đơn của OMNI")
+            sm_idx = find_nsbot_single_mode_button(m_msg["btns"])
+            self._page.evaluate(_JS_CLICK_BUBBLE_INLINE_BTN, [m_msg["mid"], sm_idx])
+            self._sleep_cancelable(1.2)
+        else:
+            # GROK Step B1: Wait for 'TẠO VIDEO BẰNG GROK' -> '2. Ảnh -> Video'
+            out, g_msg, det = self._wait_for_bot_message(
+                after_tool_mid,
+                lambda m: find_nsbot_grok_type_button(m["btns"]) >= 0,
+                timeout=18.0,
+            )
+            if out != "ok" or not g_msg:
+                return (out if out in ("quota_exhausted", "rate_limit", "stopped") else "failed", 0, det or "Không thấy nút '2. Ảnh → Video'")
+            g_idx = find_nsbot_grok_type_button(g_msg["btns"])
+            after_g_mid = self._max_mid()
+            self._page.evaluate(_JS_CLICK_BUBBLE_INLINE_BTN, [g_msg["mid"], g_idx])
+            self._sleep_cancelable(0.7)
+
+            # GROK Step B2: Wait for 'Chọn chế độ tạo video' -> '1. Chế độ đơn'
+            out, m_msg, det = self._wait_for_bot_message(
+                after_g_mid,
+                lambda m: find_nsbot_single_mode_button(m["btns"]) >= 0,
+                timeout=18.0,
+            )
+            if out != "ok" or not m_msg:
+                return (out if out in ("quota_exhausted", "rate_limit", "stopped") else "failed", 0, det or "Không thấy nút Chế độ đơn")
+            sm_idx = find_nsbot_single_mode_button(m_msg["btns"])
+            after_m_mid = self._max_mid()
+            self._page.evaluate(_JS_CLICK_BUBBLE_INLINE_BTN, [m_msg["mid"], sm_idx])
+            self._sleep_cancelable(0.7)
+
+            # GROK Step B3: Wait for 'Chọn thời lượng video' -> click '6 giây' / '10 giây' / '15 giây' ...
+            out, d_msg, det = self._wait_for_bot_message(
+                after_m_mid,
+                lambda m: find_nsbot_duration_button(m["btns"], self._duration) >= 0,
+                timeout=18.0,
+            )
+            if out != "ok" or not d_msg:
+                return (out if out in ("quota_exhausted", "rate_limit", "stopped") else "failed", 0, det or f"Không thấy nút chọn thời lượng {self._duration}")
+            d_idx = find_nsbot_duration_button(d_msg["btns"], self._duration)
+            self._page.evaluate(_JS_CLICK_BUBBLE_INLINE_BTN, [d_msg["mid"], d_idx])
+            self._log(f"  ↳ NS GROK: Đã chọn '{d_msg['btns'][d_idx]}'")
+            self._sleep_cancelable(1.2)
+
+        # Step C: Upload photo WITH prompt caption (NS BOT fast-path jumps straight to 'Xác nhận tạo'!)
+        # If NS BOT still asks 'Dán prompt của tôi', Step D handles that automatically too!
+        before_upload_mid = self._max_mid()
+        with self._lock:
+            item.message = "📎 Đang gửi ảnh & prompt lên NS BOT..."
+        self._step2_3_upload_photo_and_prompt(item.image_path, item.prompt)
+
+        # Step D: Wait for EITHER 'Xác nhận tạo' directly OR 'Dán prompt của tôi'
+        with self._lock:
+            item.message = "⚙ Chờ NS BOT xác nhận ảnh & prompt..."
+        out, p_msg, det = self._wait_for_bot_message(
+            before_upload_mid,
+            lambda m: (
+                ("xác nhận tạo" in (m["text"] or "").lower())
+                or (find_nsbot_confirm_quality_button(m["btns"], self._quality) >= 0)
+                or (find_nsbot_paste_prompt_button(m["btns"]) >= 0)
+            ),
+            timeout=25.0,
+        )
+        if out != "ok" or not p_msg:
+            return (out if out in ("quota_exhausted", "rate_limit", "stopped") else "failed", 0, det or "Không thấy phản hồi từ NS BOT sau khi gửi ảnh")
+
+        c_msg = None
+        if ("xác nhận tạo" in (p_msg["text"] or "").lower()) or (find_nsbot_confirm_quality_button(p_msg["btns"], self._quality) >= 0):
+            # Fast-path: NS BOT already accepted caption and jumped straight to 'Xác nhận tạo'!
+            c_msg = p_msg
+        else:
+            p_idx = find_nsbot_paste_prompt_button(p_msg["btns"])
+            after_paste_mid = self._max_mid()
+            self._page.evaluate(_JS_CLICK_BUBBLE_INLINE_BTN, [p_msg["mid"], p_idx])
+            self._sleep_cancelable(0.9)
+
+            self._wait_for_bot_message(
+                after_paste_mid,
+                lambda m: "dán prompt" in (m["text"] or "").lower() or "prompt của bạn" in (m["text"] or "").lower(),
+                timeout=10.0,
+            )
+            before_prompt_mid = self._max_mid()
+            clean_p = re.sub(r"\s*\n+\s*", " ", (item.prompt or "").strip())
+            if len(clean_p) > MAX_CAPTION_CHARS:
+                clean_p = clean_p[:MAX_CAPTION_CHARS].rstrip()
+            with self._lock:
+                item.message = "📝 Đang gửi câu lệnh Prompt..."
+            if not self._send_chat_text(clean_p):
+                return ("failed", 0, "Không gửi được câu lệnh Prompt vào khung chat")
+
+            with self._lock:
+                item.message = "⚙ Xác nhận thông số & bấm Tạo video..."
+            out, c_msg, det = self._wait_for_bot_message(
+                before_prompt_mid,
+                lambda m: ("xác nhận tạo" in (m["text"] or "").lower()) or (find_nsbot_confirm_quality_button(m["btns"], self._quality) >= 0),
+                timeout=25.0,
+            )
+            if out != "ok" or not c_msg:
+                return (out if out in ("quota_exhausted", "rate_limit", "stopped") else "failed", 0, det or "Không thấy bảng 'Xác nhận tạo'")
+
+        # Step E: Check ratio & duration from message TEXT (NS BOT uses Telegram Custom Emoji <canvas>/<span>
+        # for green checkmarks AND replaces/re-edits the bubble when toggled!).
+        # 'Dùng ảnh gốc tải lên' & 'Dọc 9:16' are already ON by default — ONLY click if user chose something different!
+        def _find_latest_confirm_bubble(min_mid: int) -> Optional[Dict[str, Any]]:
+            snaps = self._snapshot_msgs()
+            exact = next((m for m in snaps if m["mid"] == min_mid and find_nsbot_confirm_quality_button(m["btns"], self._quality) >= 0), None)
+            if exact:
+                return exact
+            for m in reversed(snaps):
+                if m["mid"] >= min_mid and m["isIn"] and (
+                    ("xác nhận tạo" in (m["text"] or "").lower())
+                    or (find_nsbot_confirm_quality_button(m["btns"], self._quality) >= 0)
+                ):
+                    return m
+            return None
+
+        c_mid = c_msg["mid"]
+        bubble = _find_latest_confirm_bubble(c_mid) or c_msg
+        b_text_low = (bubble.get("text") or "").lower()
+
+        # Only toggle aspect ratio if user explicitly wants 16:9 (9:16 / theo ảnh gốc is default)
+        want_ar = str(self._aspect_ratio or "9:16").strip()
+        if want_ar == "16:9" and "16:9" not in b_text_low:
+            b_idx, checked = match_setting_button(bubble["btns"], "16:9")
+            if b_idx >= 0 and not checked:
+                self._page.evaluate(_JS_CLICK_BUBBLE_INLINE_BTN, [bubble["mid"], b_idx])
+                self._sleep_cancelable(1.3)
+                bubble = _find_latest_confirm_bubble(c_mid) or bubble
+                b_text_low = (bubble.get("text") or "").lower()
+
+        # Only toggle duration if the chosen duration (e.g. '10 giây') is NOT already shown in message text
+        m_dur = re.search(r"(\d+)", str(self._duration or "10"))
+        dur_num = m_dur.group(1) if m_dur else "10"
+        if f"{dur_num} giây" not in b_text_low and f"{dur_num}s" not in b_text_low:
+            b_idx, checked = match_setting_button(bubble["btns"], f"{dur_num}s")
+            if b_idx >= 0 and not checked:
+                self._page.evaluate(_JS_CLICK_BUBBLE_INLINE_BTN, [bubble["mid"], b_idx])
+                self._sleep_cancelable(1.3)
+                bubble = _find_latest_confirm_bubble(c_mid) or bubble
+
+        try:
+            self._page.evaluate(_JS_SCROLL_CHAT_BOTTOM)
+            self._sleep_cancelable(0.25)
+        except Exception:
+            pass
+        bubble = _find_latest_confirm_bubble(c_mid) or bubble
+        q_idx = find_nsbot_confirm_quality_button(bubble["btns"], self._quality)
+        if q_idx < 0:
+            return ("failed", 0, f"Không thấy nút tạo video ({self._quality}) trên bảng Xác nhận tạo")
+
+        trigger_mid = self._max_mid()
+        self._page.evaluate(_JS_CLICK_BUBBLE_INLINE_BTN, [bubble["mid"], q_idx])
+        self._log(f"  ↳ Đã bấm '{bubble['btns'][q_idx]}' — đang đợi NS BOT render...")
+        self._sleep_cancelable(1.4)
+        try:
+            self._page.evaluate(_JS_SCROLL_CHAT_BOTTOM)
+        except Exception:
+            pass
+
+        # Step F: Wait for video completion (reuses shared completion watcher!)
+        return self._step5_6_wait_for_video_completion(item, trigger_mid)
+
+    def _next_pending_item(self) -> Optional[TelePwItem]:
+        with self._lock:
+            for it in self._items:
+                if it.status == "pending":
+                    return it
+            if self._auto_retry_end and not self._stop_flag and not self._cancelled:
+                retry_list = [it for it in self._items if it.status == "error" and it.retries < 1]
+                if retry_list:
+                    for it in retry_list:
+                        it.status = "pending"
+                        it.retries += 1
+                        it.message = "↻ Tự tạo lại vòng 2..."
+                    self._logs.append(
+                        f"[{time.strftime('%H:%M:%S')}] ↻ Đã xong vòng 1 — tự động tạo lại {len(retry_list)} video bị lỗi!"
+                    )
+                    return retry_list[0]
+            return None
+
+    def _execute_queue(self) -> None:
+        try:
+            # Ensure browser is open & logged in
+            with self._lock:
+                want_headless = self._headless_pref
+            if not self._is_page_alive():
+                ok = self._ensure_browser(headless=want_headless, force_relaunch=False)
+                if not ok:
+                    self.pause("Không mở được trình duyệt Chrome Telegram Web K.")
+                    return
+
+            # Wait up to 90s if user needs to scan QR on visible Chrome
+            st = self._wait_chat_fully_ready(timeout=22.0, settle_sec=1.5)
+            if not st.get("loggedIn"):
+                self._log("⏳ Chưa thấy đăng nhập Telegram — vui lòng quét mã QR trên cửa sổ Chrome Telegram (đợi tối đa 90s)...")
+                qr_deadline = time.time() + 90.0
+                while time.time() < qr_deadline and not self._stop_flag and not self._shutdown_flag:
+                    st = self._poll_browser_state()
+                    if st.get("loggedIn"):
+                        break
+                    time.sleep(1.0)
+                if not st.get("loggedIn"):
+                    self.pause("Chưa đăng nhập Telegram Web K (hãy quét QR trên cửa sổ Chrome rồi bấm Tiếp tục).")
+                    return
+
+            st = self._ensure_correct_bot_chat()
+
+            if not st.get("hasChatInput"):
+                bp_label = BOT_PROFILES.get(self._bot_profile, {}).get("label", "Bot Telegram")
+                self.pause(f"Hãy bấm mở khung chat '{bp_label}' trên cửa sổ Chrome Telegram rồi bấm Tiếp tục.")
+                return
+
+            self._poll_browser_state()
+            self._consecutive_fails = 0
+
+            while not self._stop_flag and not self._shutdown_flag:
+                if not self._wait_if_paused():
+                    break
+                # Guard against low disk space BEFORE sending to Bot (saves Bot quota & avoids canceled downloads!)
+                free_out_mb = _free_disk_mb(self._output_dir)
+                free_home_mb = _free_disk_mb(str(self._profile_dir))
+                min_free_mb = min(
+                    [v for v in (free_out_mb, free_home_mb) if v >= 0.0],
+                    default=-1.0,
+                )
+                if 0.0 <= min_free_mb < MIN_FREE_DISK_MB:
+                    self.pause(
+                        f"Ổ cứng sắp đầy (chỉ còn {int(min_free_mb)} MB trống)! "
+                        f"Hãy dọn trống vài GB rồi bấm Tiếp tục để tránh lỗi tải video."
+                    )
+                    continue
+
+                item = self._next_pending_item()
+                if item is None:
+                    break
+
+                self._skip_flag = False
+                t_start = time.time()
+                with self._lock:
+                    item.status = "running"
+                    item.started_at = t_start
+                    item.message = "📤 Đang chuẩn bị gửi ảnh..."
+                    total_n = len(self._items)
+
+                self._log(f"[{item.index + 1}/{total_n}] Bắt đầu tạo clip: {item.image_name}")
+                try:
+                    if self._bot_profile in ("nsbot_grok", "nsbot_omni"):
+                        w_out, vid_mid, w_det = self._run_one_nsbot_clip(item)
+                        if w_out == "stopped" or self._stop_flag or self._skip_flag:
+                            raise RuntimeError("Đã bỏ qua clip này")
+                        if w_out == "quota_exhausted":
+                            with self._lock:
+                                item.status = "error"
+                                item.message = f"⚠ Hết lượt: {w_det}"
+                            self.pause(f"NS BOT báo hết lượt: {w_det}")
+                            continue
+                        if w_out == "rate_limit":
+                            self._log(f"⏳ {w_det} — tự nghỉ 25s...")
+                            self._sleep_cancelable(25.0)
+                            raise RuntimeError(w_det)
+                        if w_out != "video_ready":
+                            raise RuntimeError(w_det or "NS BOT chưa trả video")
+                    else:
+                        # Bot 1: Grok Unlimited Studio 2 (8-step flow)
+                        s1_out, s1_det = self._step1_open_create_video_mode()
+                        if s1_out == "stopped" or self._stop_flag or self._skip_flag:
+                            raise RuntimeError("Đã bỏ qua clip này")
+                        if s1_out == "quota_exhausted":
+                            with self._lock:
+                                item.status = "error"
+                                item.message = f"⚠ Hết lượt: {s1_det}"
+                            self.pause(f"Bot báo hết lượt / cần gia hạn: {s1_det}")
+                            continue
+                        if s1_out == "rate_limit":
+                            with self._lock:
+                                item.message = "⏳ Bot quá tải — nghỉ 25s..."
+                            self._log(f"⏳ {s1_det} — tự nghỉ 25s...")
+                            self._sleep_cancelable(25.0)
+                            raise RuntimeError(s1_det)
+
+                        before_upload_mid = self._max_mid()
+                        with self._lock:
+                            item.message = "📎 Đang gửi ảnh & prompt..."
+                        self._step2_3_upload_photo_and_prompt(item.image_path, item.prompt)
+
+                        with self._lock:
+                            item.message = "⚙ Chọn thông số & bấm Tạo Video..."
+                        outcome, detail, trigger_mid = self._step4_select_settings_and_confirm(
+                            before_upload_mid, item.prompt
+                        )
+                        if outcome == "stopped" or self._stop_flag or self._skip_flag:
+                            raise RuntimeError("Đã bỏ qua clip này")
+                        if outcome == "quota_exhausted":
+                            with self._lock:
+                                item.status = "error"
+                                item.message = f"⚠ Hết lượt: {detail}"
+                            self.pause(f"Bot báo hết lượt / cần gia hạn: {detail}")
+                            continue
+                        if outcome == "rate_limit":
+                            self._log(f"⏳ {detail} — tự nghỉ 25s...")
+                            self._sleep_cancelable(25.0)
+                            raise RuntimeError(detail)
+                        if outcome == "failed":
+                            raise RuntimeError(detail or "Không bấm được bảng thông số")
+
+                        w_out, vid_mid, w_det = self._step5_6_wait_for_video_completion(item, trigger_mid)
+                        if w_out == "stopped" or self._stop_flag or self._skip_flag:
+                            raise RuntimeError("Đã bỏ qua clip này")
+                        if w_out == "quota_exhausted":
+                            with self._lock:
+                                item.status = "error"
+                                item.message = f"⚠ Hết lượt: {w_det}"
+                            self.pause(f"Bot báo hết lượt / cần gia hạn: {w_det}")
+                            continue
+                        if w_out == "rate_limit":
+                            self._log(f"⏳ {w_det} — tự nghỉ 25s...")
+                            self._sleep_cancelable(25.0)
+                            raise RuntimeError(w_det)
+                        if w_out != "video_ready":
+                            raise RuntimeError(w_det or "Chưa nhận được video từ Bot")
+
+                    # Step 7: Download directly to output_path (re-check disk space before download)
+                    free_dl_mb = _free_disk_mb(self._output_dir)
+                    if 0.0 <= free_dl_mb < 350.0:
+                        with self._lock:
+                            item.status = "pending"
+                            item.message = f"⚠ Tạm dừng — ổ cứng chỉ còn {int(free_dl_mb)} MB"
+                        self.pause(
+                            f"Ổ cứng gần đầy (chỉ còn {int(free_dl_mb)} MB)! "
+                            f"Hãy dọn bớt dung lượng rồi bấm Tiếp tục."
+                        )
+                        continue
+                    with self._lock:
+                        item.message = "💾 Đang tải MP4 về máy..."
+                    saved = self._step7_download_video(vid_mid, Path(item.output_path))
+                    elapsed = round(time.time() - t_start, 1)
+                    size_mb = round(saved.stat().st_size / (1024 * 1024), 2)
+                    with self._lock:
+                        item.status = "done"
+                        item.elapsed_sec = elapsed
+                        item.size_mb = size_mb
+                        item.message = f"Xong ({size_mb} MB • {elapsed}s)"
+                    self._log(f"✓ Đã lưu {saved.name} ({size_mb} MB • {elapsed}s)")
+                    self._consecutive_fails = 0
+                except Exception as exc:
+                    err_s = str(exc)
+                    elapsed = round(time.time() - t_start, 1)
+                    skipped_by_user = self._skip_flag
+                    with self._lock:
+                        item.status = "error"
+                        item.elapsed_sec = elapsed
+                        if skipped_by_user:
+                            item.retries = 2  # Don't auto-retry explicitly skipped item
+                            item.message = "⏭ Đã bỏ qua"
+                        else:
+                            item.message = f"Lỗi: {err_s[:80]}"
+                    self._log(f"[!] #{item.index + 1} ({item.image_name}): {err_s}")
+                    if not self._stop_flag and not self._shutdown_flag:
+                        # Reset Bot state cleanly with /cancel!
+                        self._dismiss_stale_overlays()
+                        self._send_chat_text("/cancel")
+                        self._sleep_cancelable(3.5)
+                        if not skipped_by_user:
+                            self._consecutive_fails += 1
+                            if self._consecutive_fails == 2:
+                                self._log("↻ Lỗi 2 clip liên tiếp → tự tải lại Telegram Web K để hồi phục kết nối...")
+                                try:
+                                    self._page.reload(wait_until="domcontentloaded", timeout=35000)
+                                    self._wait_chat_fully_ready(timeout=25.0, settle_sec=1.6)
+                                    self._ensure_correct_bot_chat()
+                                    self._send_chat_text("/cancel")
+                                    self._sleep_cancelable(3.0)
+                                except Exception:
+                                    pass
+                            elif self._consecutive_fails >= 4:
+                                self.pause("Tự tạm dừng sau 4 clip lỗi liên tiếp để tránh spam Bot.")
+                                continue
+
+                # Short calm pause before next clip
+                if not self._stop_flag and not self._shutdown_flag:
+                    self._sleep_cancelable(max(2.0, float(self._delay_sec)))
+
+        finally:
+            should_notify = False
+            ok_n = 0
+            tot_n = 0
+            with self._lock:
+                if not self._paused:
+                    self._running = False
+                    self._done = True
+                    self._finished_at = time.time()
+                    ok_n = sum(1 for it in self._items if it.status in ("done", "skipped"))
+                    tot_n = len(self._items)
+                    should_notify = (tot_n > 0 and not self._cancelled)
+                    if should_notify:
+                        self._logs.append(
+                            f"[{time.strftime('%H:%M:%S')}] 🎉 Hoàn tất tạo video Grok: {ok_n}/{tot_n} clip!"
+                        )
+            if should_notify and self._notify_fn:
+                try:
+                    self._notify_fn("GhepClip — Xong Video Grok!", f"Đã tạo xong {ok_n}/{tot_n} video!")
+                except Exception:
+                    pass
