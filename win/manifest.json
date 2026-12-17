@@ -1,17 +1,17 @@
 {
-  "version": "9.12",
-  "updated_at": "2026-12-17 17:20:35",
-  "notes": "• Sửa dứt điểm lỗi bấm 👻 Chạy ẩn bị báo nhầm \"Chưa mở Telegram Web K\" (giờ hiện rõ \"🟡 ⏳ Đang chuyển sang chế độ Ẩn...\" cho tới khi xanh 🟢)\n• Tăng tốc mở / chuyển chế độ Ẩn Telegram Web K từ 15s xuống còn ~3s (chỉ tự dọn cache video khi vượt quá 350 MB thay vì xoá sạch mỗi lần mở)\n• Tự nhớ trạng thái tích 👻 Chạy ẩn hoàn toàn sau mỗi lần mở lại app & chống mở lặp nhiều cửa sổ Telegram khi bấm liên tiếp",
+  "version": "9.13",
+  "updated_at": "2026-12-17 17:29:45",
+  "notes": "• Sửa lỗi gom bộ Tab Ghép Clip khi dùng file từ Tạo Video Grok (anh.mp4 + anh_2.mp4 + anh_3.mp4 hoặc 2 clip anh.mp4 + anh_2.mp4): giờ tự gom chuẩn 100% đúng thứ tự Đoạn 1 → Đoạn 2 → Đoạn 3!",
   "files": [
     {
       "name": "app.py",
       "size": 285165,
-      "sha256": "1b57db9399bec8971f8ea41c4eae64d9d4b58e32c65ad9f22bf3d2ab53503a28"
+      "sha256": "4a5d7b4561baa5d8524aebd5b5a9a68be169f65ee8fcff2776113cbd0d2fdfbe"
     },
     {
       "name": "merger.py",
-      "size": 109338,
-      "sha256": "71cffd0d900c3e70ae9c16454b82e32a7163a589ad97cf22349a952367909148"
+      "size": 110206,
+      "sha256": "11afb189fb021200ff9386050b75d8cd6dc3ac8a7bdd02dcd9486f7dd903cc6f"
     },
     {
       "name": "cgpt_queue.py",

@@ -264,6 +264,15 @@ def scan_folder(
             base_raw = m.group("base").strip()
             idx = int(m.group("idx"))
             children_by_parent.setdefault(base_raw.lower(), []).append((path, base_raw, idx))
+            continue
+
+        m_suf = SUFFIX_PATTERN.match(path.stem)
+        if m_suf:
+            base_raw = m_suf.group("base").strip()
+            idx = int(m_suf.group("idx"))
+            if base_raw.lower() in stem_keys and 1 <= idx <= 20:
+                special_matches[path] = (base_raw, idx)
+                children_by_parent.setdefault(base_raw.lower(), []).append((path, base_raw, idx))
 
     confirmed_parents: Dict[str, str] = {}
     for parent_key, kids in children_by_parent.items():
@@ -329,6 +338,15 @@ def scan_folder(
             else:
                 leftovers.append(path)
 
+        still_leftovers: List[Path] = []
+        for path in leftovers:
+            key = path.stem.strip().lower()
+            if key in suffix_candidates:
+                suffix_candidates[key][1].append(_make_clip_info(path, 0))
+            else:
+                still_leftovers.append(path)
+        leftovers = still_leftovers
+
         for key, (base_raw, items) in suffix_candidates.items():
             if len(items) >= 2:
                 groups_map[key] = (base_raw, items)
@@ -337,10 +355,13 @@ def scan_folder(
 
         for path in leftovers:
             key = path.stem.strip().lower()
-            groups_map[key] = (
-                path.stem.strip(),
-                [_make_clip_info(path, 0)],
-            )
+            if key in groups_map:
+                groups_map[key][1].append(_make_clip_info(path, 0))
+            else:
+                groups_map[key] = (
+                    path.stem.strip(),
+                    [_make_clip_info(path, 0)],
+                )
 
     groups: List[ClipGroup] = []
     for _key, (base_raw, items) in sorted(groups_map.items(), key=lambda kv: natural_sort_key(kv[1][0])):
