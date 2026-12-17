@@ -1,7 +1,7 @@
 {
   "version": "9.6",
-  "updated_at": "2026-12-17 14:24:00",
-  "notes": "• Thêm nút 🔄 Cập nhật 1 bấm ngay trong app (tải chỉ ~100 KB trong 3 giây, không cần gửi/giải nén ZIP nữa)\\n• Tự dọn sạch cache video rác của Telegram Web (tránh phình ổ cứng 800+ MB khi chạy xuyên đêm)\\n• Tự kiểm tra ổ cứng trống trước mỗi clip (còn < 500 MB sẽ tự tạm dừng báo rõ để không tốn lượt Bot)\\n• Reset bộ đếm lỗi khi bấm ↻ chạy lại & tự mở lại đúng khung chat Bot sau khi reload",
+  "updated_at": "2026-12-17 14:24:15",
+  "notes": "• Thêm nút 🔄 Cập nhật 1 bấm ngay trong app (chỉ tải ~600 KB trong 3 giây, không cần gửi/giải nén ZIP nữa)\n• Tự dọn sạch cache video rác của Telegram Web (tránh phình ổ cứng 800+ MB khi chạy xuyên đêm)\n• Tự kiểm tra ổ cứng trống trước mỗi clip (còn < 500 MB sẽ tự tạm dừng báo rõ để không tốn lượt Bot)\n• Reset bộ đếm lỗi khi bấm ↻ chạy lại & tự mở lại đúng khung chat Bot sau khi reload",
   "files": [
     {
       "name": "app.py",
