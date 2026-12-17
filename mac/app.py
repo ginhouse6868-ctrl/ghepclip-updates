@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.11"
+APP_VERSION = "9.12"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -2862,7 +2862,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.11</span>
+      <span class="sv-ver" id="appVerBadge">v9.12</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -6762,8 +6762,14 @@ function onChangeTeleBotProfile(skipSave = false) {
 async function openTeleWeb() {
   const hideCb = document.getElementById("teleHideChrome");
   const hidden = hideCb ? Boolean(hideCb.checked) : false;
+  const badge = document.getElementById("teleExtBadge");
+  if (badge && !teleExtConnected) {
+    badge.className = "pill warn";
+    badge.textContent = hidden ? "🟡 ⏳ Đang mở Telegram Ẩn (chờ 3–5s)..." : "🟡 ⏳ Đang mở cửa sổ Telegram Web K...";
+  }
   try {
-    await api("/api/tele_web/open_browser", { headless: hidden, force_relaunch: false });
+    const st = await api("/api/tele_web/open_browser", { headless: hidden, force_relaunch: false });
+    updateTeleExtUi(st);
     startTeleStatusPolling();
   } catch (e) {
     alert(e.message || "Không mở được Chrome Telegram Web K.");
@@ -6772,8 +6778,14 @@ async function openTeleWeb() {
 
 async function onToggleTeleHeadless(hidden) {
   try { localStorage.setItem("ghepclip_tele_headless", hidden ? "1" : "0"); } catch (e) {}
+  const badge = document.getElementById("teleExtBadge");
+  if (badge) {
+    badge.className = "pill warn";
+    badge.textContent = hidden ? "🟡 ⏳ Đang chuyển sang chế độ Ẩn (chờ 3–5s)..." : "🟡 ⏳ Đang hiện cửa sổ Telegram Web K...";
+  }
   try {
-    await api("/api/tele_web/open_browser", { headless: Boolean(hidden), force_relaunch: true });
+    const st = await api("/api/tele_web/open_browser", { headless: Boolean(hidden), force_relaunch: true });
+    updateTeleExtUi(st);
     startTeleStatusPolling();
   } catch (e) {}
 }
@@ -6783,6 +6795,9 @@ function loadTelePromptLocal() {
     const saved = localStorage.getItem("ghepclip_tele_prompt");
     const box = document.getElementById("telePrompt");
     if (saved && box && !box.value) box.value = saved;
+    const savedHide = localStorage.getItem("ghepclip_tele_headless");
+    const hideCb = document.getElementById("teleHideChrome");
+    if (hideCb && savedHide !== null) hideCb.checked = (savedHide === "1");
   } catch (e) {}
   updateTelePromptCounter();
   renderTeleSavedPrompts();
@@ -6951,6 +6966,11 @@ function updateTeleExtUi(st) {
   if (st.browser_error) {
     badge.className = "pill danger";
     badge.textContent = "⚠ " + String(st.browser_error).slice(0, 42);
+    return;
+  }
+  if (st.browser_launching) {
+    badge.className = "pill warn";
+    badge.textContent = st.headless_pref ? "🟡 ⏳ Đang mở Telegram chế độ Ẩn (chờ vài giây)..." : "🟡 ⏳ Đang mở cửa sổ Telegram Web K...";
     return;
   }
   if (teleExtConnected) {

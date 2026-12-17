@@ -42,7 +42,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.11"
+APP_VERSION = "9.12"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -1140,7 +1140,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.11</span>
+      <span class="sv-ver" id="appVerBadge">v9.12</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3320,15 +3320,19 @@ function onChangeTeleBotProfile(skipSave = false) {
   fillSel(arEl, spec.ratios, "9:16"); fillSel(durEl, spec.durations, spec.defDur); fillSel(qEl, spec.qualities, spec.defQual);
 }
 async function openTeleWeb() {
-  const cb = document.getElementById("teleHideChrome");
-  try { await api("/api/tele_web/open_browser", { headless: cb ? Boolean(cb.checked) : false, force_relaunch: false }); startTeleStatusPolling(); }
+  const cb = document.getElementById("teleHideChrome"), hidden = cb ? Boolean(cb.checked) : false;
+  const badge = document.getElementById("teleExtBadge");
+  if (badge && !teleExtConnected) { badge.className = "pill warn"; badge.textContent = hidden ? "🟡 ⏳ Đang mở Telegram Ẩn (chờ 3–5s)..." : "🟡 ⏳ Đang mở cửa sổ Telegram Web K..."; }
+  try { const st = await api("/api/tele_web/open_browser", { headless: hidden, force_relaunch: false }); updateTeleExtUi(st); startTeleStatusPolling(); }
   catch (e) { alert(e.message || "Không mở được Chrome Telegram Web K."); }
 }
 async function onToggleTeleHeadless(hidden) {
   try { localStorage.setItem("ghepclip_tele_headless", hidden ? "1" : "0"); } catch (e) {}
-  try { await api("/api/tele_web/open_browser", { headless: Boolean(hidden), force_relaunch: true }); startTeleStatusPolling(); } catch (e) {}
+  const badge = document.getElementById("teleExtBadge");
+  if (badge) { badge.className = "pill warn"; badge.textContent = hidden ? "🟡 ⏳ Đang chuyển sang chế độ Ẩn (chờ 3–5s)..." : "🟡 ⏳ Đang hiện cửa sổ Telegram Web K..."; }
+  try { const st = await api("/api/tele_web/open_browser", { headless: Boolean(hidden), force_relaunch: true }); updateTeleExtUi(st); startTeleStatusPolling(); } catch (e) {}
 }
-function loadTelePromptLocal() { try { const s = localStorage.getItem("ghepclip_tele_prompt"); const b = document.getElementById("telePrompt"); if (s && b && !b.value) b.value = s; } catch (e) {} updateTelePromptCounter(); renderTeleSavedPrompts(); setTelePromptMode(telePromptMode); try { const savedBp = localStorage.getItem("ghepclip_tele_bot_profile"); const bpEl = document.getElementById("teleBotProfile"); if (savedBp && bpEl && TELE_BOT_SPECS[savedBp]) bpEl.value = savedBp; } catch (e) {} onChangeTeleBotProfile(true); }
+function loadTelePromptLocal() { try { const s = localStorage.getItem("ghepclip_tele_prompt"); const b = document.getElementById("telePrompt"); if (s && b && !b.value) b.value = s; const sh = localStorage.getItem("ghepclip_tele_headless"), hc = document.getElementById("teleHideChrome"); if (hc && sh !== null) hc.checked = (sh === "1"); } catch (e) {} updateTelePromptCounter(); renderTeleSavedPrompts(); setTelePromptMode(telePromptMode); try { const savedBp = localStorage.getItem("ghepclip_tele_bot_profile"); const bpEl = document.getElementById("teleBotProfile"); if (savedBp && bpEl && TELE_BOT_SPECS[savedBp]) bpEl.value = savedBp; } catch (e) {} onChangeTeleBotProfile(true); }
 function saveTelePromptLocal() { try { const b = document.getElementById("telePrompt"); if (b) localStorage.setItem("ghepclip_tele_prompt", b.value || ""); } catch (e) {} updateTelePromptCounter(); }
 function onTeleSharedPromptInput() {
   const shared = (document.getElementById("telePrompt").value || "");
@@ -3379,6 +3383,7 @@ function updateTeleExtUi(st) {
   if (!bar || !badge) return;
   bar.classList.toggle("connected", teleExtConnected);
   if (st.browser_error) { badge.className = "pill danger"; badge.textContent = "⚠ " + String(st.browser_error).slice(0, 42); return; }
+  if (st.browser_launching) { badge.className = "pill warn"; badge.textContent = st.headless_pref ? "🟡 ⏳ Đang mở Telegram chế độ Ẩn (chờ vài giây)..." : "🟡 ⏳ Đang mở cửa sổ Telegram Web K..."; return; }
   if (teleExtConnected) {
     badge.className = "pill ok";
     const cn = st.chat_title ? ` (${st.chat_title})` : "";

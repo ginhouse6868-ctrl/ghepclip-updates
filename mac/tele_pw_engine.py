@@ -52,11 +52,12 @@ def _free_disk_mb(path_str: str) -> float:
         return -1.0
 
 
-def clean_tele_profile_caches(profile_dir: Path) -> float:
+def clean_tele_profile_caches(profile_dir: Path, min_total_mb: float = 350.0) -> float:
     """
     Safely remove ONLY Chrome/Telegram Web K media & shader caches inside profile_dir
-    (reclaims 800+ MB of Service Worker video cache without ever touching login session
-    in Local Storage / IndexedDB / Cookies). Returns reclaimed MiB.
+    when cache bloat exceeds min_total_mb (prevents 800+ MB overnight disk fills while
+    keeping Telegram Web K's JS cache warm for fast 2-second launches, and NEVER touching
+    login session in Local Storage / IndexedDB / Cookies). Returns reclaimed MiB.
     ONLY call while Chrome is NOT using profile_dir!
     """
     if not profile_dir.is_dir():
@@ -72,22 +73,31 @@ def clean_tele_profile_caches(profile_dir: Path) -> float:
         Path("GrShaderCache"),
         Path("ShaderCache"),
     )
-    freed_bytes = 0
+    total_bytes = 0
+    existing_dirs: List[Path] = []
     for rel in rel_cache_dirs:
         target = profile_dir / rel
         if not target.is_dir():
             continue
+        existing_dirs.append(target)
         try:
             for root, _dirs, files in os.walk(target):
                 for fn in files:
                     try:
-                        freed_bytes += os.path.getsize(os.path.join(root, fn))
+                        total_bytes += os.path.getsize(os.path.join(root, fn))
                     except OSError:
                         pass
+        except Exception:
+            pass
+    total_mb = total_bytes / (1024.0 * 1024.0)
+    if total_mb < float(min_total_mb):
+        return 0.0
+    for target in existing_dirs:
+        try:
             shutil.rmtree(target, ignore_errors=True)
         except Exception:
             pass
-    return round(freed_bytes / (1024.0 * 1024.0), 1)
+    return round(total_mb, 1)
 
 _PROGRESS_PCT_RE = re.compile(r"(\d{1,3})\s*%")
 
@@ -848,6 +858,7 @@ class TelegramPlaywrightQueue:
 
         # Live browser state
         self._browser_open: bool = False
+        self._browser_launching: bool = False
         self._logged_in: bool = False
         self._has_chat: bool = False
         self._chat_title: str = ""
@@ -1033,6 +1044,9 @@ class TelegramPlaywrightQueue:
         with self._lock:
             self._headless_pref = bool(headless)
             self._browser_error = ""
+            # Only show launching state if browser isn't already open in the requested mode
+            if not (self._browser_open and self._logged_in and not force_relaunch and self._headless_mode == bool(headless)):
+                self._browser_launching = True
         self._ensure_thread()
         self._cmd_queue.put(("open_browser", {"headless": bool(headless), "force_relaunch": bool(force_relaunch)}))
         return self.status()
@@ -1380,9 +1394,11 @@ class TelegramPlaywrightQueue:
             "engine": "playwright_web_k",
             "playwright_available": PLAYWRIGHT_AVAILABLE,
             "browser_open": self._browser_open,
+            "browser_launching": self._browser_launching,
             "logged_in": self._logged_in,
             "has_chat": self._has_chat,
             "headless": self._headless_mode,
+            "headless_pref": self._headless_pref,
             "browser_error": self._browser_error,
             # Backwards-compatible keys for UI badges:
             "extension_connected": ready,
@@ -1737,10 +1753,27 @@ class TelegramPlaywrightQueue:
                     self._close_browser_internal()
                 elif cmd == "open_browser":
                     opts = payload or {}
-                    self._ensure_browser(
-                        headless=bool(opts.get("headless")),
-                        force_relaunch=bool(opts.get("force_relaunch")),
-                    )
+                    # Drain duplicate queued open_browser requests (use latest preference!) so we never relaunch repeatedly
+                    while True:
+                        try:
+                            nxt_cmd, nxt_payload = self._cmd_queue.get_nowait()
+                        except queue.Empty:
+                            break
+                        if nxt_cmd == "open_browser":
+                            opts = nxt_payload or opts
+                        else:
+                            self._cmd_queue.put((nxt_cmd, nxt_payload))
+                            break
+                    with self._lock:
+                        self._browser_launching = True
+                    try:
+                        self._ensure_browser(
+                            headless=bool(opts.get("headless")),
+                            force_relaunch=bool(opts.get("force_relaunch")),
+                        )
+                    finally:
+                        with self._lock:
+                            self._browser_launching = False
                 elif cmd == "run_batch":
                     self._execute_queue()
                     self._poll_browser_state()
