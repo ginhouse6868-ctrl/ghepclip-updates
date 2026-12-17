@@ -1,12 +1,12 @@
 {
-  "version": "9.6",
-  "updated_at": "2026-12-17 14:24:15",
-  "notes": "• Thêm nút 🔄 Cập nhật 1 bấm ngay trong app (chỉ tải ~600 KB trong 3 giây, không cần gửi/giải nén ZIP nữa)\n• Tự dọn sạch cache video rác của Telegram Web (tránh phình ổ cứng 800+ MB khi chạy xuyên đêm)\n• Tự kiểm tra ổ cứng trống trước mỗi clip (còn < 500 MB sẽ tự tạm dừng báo rõ để không tốn lượt Bot)\n• Reset bộ đếm lỗi khi bấm ↻ chạy lại & tự mở lại đúng khung chat Bot sau khi reload",
+  "version": "9.7",
+  "updated_at": "2026-12-17 14:38:37",
+  "notes": "• Tab Ghép Clip: Thêm chọn 2 clip / 3 clip mỗi bộ + sửa mượt kéo thả lên/xuống giữa các nhóm (tự cuộn mượt + thêm nút ↑/↓ chuyển nhanh)\n• Tab Tạo Video Grok: Tạo 2–3 clip từ CÙNG 1 tấm ảnh thoải mái (tự đánh số _2, _3, không bị báo Đã có sẵn; thêm chọn ×1/×2/×3 clip/ảnh & nút +1 từng dòng)\n• Thông báo lỗi: Ghi rõ nguyên nhân + hộp 💡 Giải pháp xử lý nhanh & dễ nhất ngay bên dưới từng lỗi\n• Giao diện: Phông chữ to & sắc nét hơn dễ đọc hơn hẳn\n• Nút Bắt đầu tạo / ghép ở cả 3 tab tự đổi sang màu ĐỎ khi đang chạy và trở lại màu XANH khi hoàn tất",
   "files": [
     {
       "name": "app.py",
-      "size": 321904,
-      "sha256": "2cd0010f2432389cf0d61a124c67ac9a918e725662389bd7215a78e6ee6bf94c"
+      "size": 334307,
+      "sha256": "8c8c0549b5300e023429dcbb6f8e0f425bb332a5e307dedfa82ae0af7f5704b8"
     },
     {
       "name": "merger.py",
@@ -25,8 +25,8 @@
     },
     {
       "name": "tele_pw_engine.py",
-      "size": 110407,
-      "sha256": "3bdf5b8ff559431dcc7414b9d430e480f724b5961136208428dbd7260d978020"
+      "size": 111736,
+      "sha256": "2a8bc668c0d5bd6aaa845eeb134e38672ce0c3db751166bebe0673283409fbba"
     },
     {
       "name": "updater.py",

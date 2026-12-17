@@ -42,7 +42,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.6"
+APP_VERSION = "9.7"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -913,8 +913,33 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .upd-card { width: min(460px, 94vw); background: #111827; border: 1px solid rgba(52,211,153,0.38); border-radius: 14px; padding: 18px 20px; color: #e2e8f0; box-shadow: 0 20px 50px rgba(0,0,0,0.55); }
   .upd-title { font-size: 16px; font-weight: 800; color: #f8fafc; display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
   .upd-notes { background: #0b1120; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; line-height: 1.5; color: #cbd5e1; white-space: pre-wrap; max-height: 180px; overflow: auto; margin: 10px 0; }
-  .upd-status { font-size: 12.5px; color: #94a3b8; margin-top: 8px; min-height: 18px; }
+  .upd-status { font-size: 13.5px; color: #94a3b8; margin-top: 8px; min-height: 18px; }
   .upd-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+
+  /* v9.7: Larger, crisper readable typography + Red-when-running CTA + Error Solution box */
+  body { font-size: 14.5px; }
+  .sv-tab { font-size: 13.5px; }
+  .sv-box-title { font-size: 13.5px; }
+  .sv-mini-btn { font-size: 12.5px; padding: 5px 10px; }
+  button.small { font-size: 13px; padding: 6px 11px; }
+  input[type="text"], select, textarea { font-size: 13.5px; }
+  label.check { font-size: 13.5px !important; }
+  .pill { font-size: 12.5px !important; }
+  .sv-cta { font-size: 15px; padding: 12px 16px; }
+  .sv-cta-inline { font-size: 13.5px; padding: 7px 15px; }
+  .sv-cta.btn-running-red, .sv-cta-inline.btn-running-red { background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%) !important; border-color: #f87171 !important; color: #ffffff !important; box-shadow: 0 0 18px rgba(239,68,68,0.5) !important; opacity: 1 !important; }
+  .sv-qtable th { font-size: 12.5px; }
+  .sv-qtable td { font-size: 13.5px; }
+  .qt-fname { font-size: 13.5px; }
+  .qt-sub { font-size: 12px; }
+  .qt-prompt { font-size: 14px; line-height: 1.5; }
+  #telePrompt, #cgptPrompt { font-size: 14.5px; line-height: 1.55; }
+  .qt-status-pill { font-size: 12.5px; padding: 5px 10px; }
+  .sv-log-dock, pre.logs { font-size: 12.5px; line-height: 1.5; }
+  .group-name { font-size: 15px !important; }
+  .gv-cap { font-size: 12px; }
+  .err-fix-tip { margin-top: 6px; padding: 6px 9px; border-radius: 8px; background: rgba(245,158,11,0.14); border: 1px solid rgba(251,191,36,0.42); color: #fde68a; font-size: 12px; line-height: 1.45; font-weight: 600; text-align: left; white-space: normal; }
+  .err-fix-tip b { color: #fbbf24; }
   .group-visual-grid { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
   .cgpt-right-gallery { grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); }
   .job-row { flex-wrap: wrap; word-break: break-word; }
@@ -1081,7 +1106,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.6</span>
+      <span class="sv-ver" id="appVerBadge">v9.7</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -1183,6 +1208,13 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <div class="sv-box">
             <div class="sv-box-title"><span>🧠 Cách gom bộ</span></div>
             <div style="display:flex; flex-direction:column; gap:7px;">
+              <div class="row" style="gap:6px; align-items:center;">
+                <span style="font-size:13px; color:#5eead4; font-weight:700; white-space:nowrap;">🎬 Ghép:</span>
+                <select id="clipCountSelect" onchange="onClipCountChange()" style="flex:1; font-weight:700;" title="Chọn số clip muốn gom thành 1 bộ video (2 clip hoặc 3 clip)">
+                  <option value="3" selected>3 clip / bộ</option>
+                  <option value="2">2 clip / bộ</option>
+                </select>
+              </div>
               <select id="groupBy" onchange="onGroupByChange()" style="width:100%;">
                 <option value="name">Theo tên file ((1)(2)(3), _lan2...)</option>
                 <option value="food_name">🍜 Tên theo món ăn (VD: kho quẹt, kombucha...)</option>
@@ -1243,7 +1275,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
           </div>
         </div>
 
-        <div id="batchRightScroll" class="sv-right-scroll">
+        <div id="batchRightScroll" class="sv-right-scroll" ondragover="autoScrollGroupList(event)">
           <div id="progressCard" class="card hidden">
             <div class="row" style="justify-content:space-between;">
               <div><strong id="progTitle" style="font-size:14px;">Đang xử lý...</strong><div id="progSubtitle" style="font-size:12px; color:var(--muted);"></div></div>
@@ -1460,7 +1492,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
                   <input id="teleAutoRetryEnd" type="checkbox" checked />
                   ↻ Tự tạo lại video lỗi sau khi xong hết
                 </label>
-                <label class="check" style="font-size:11.5px; margin:0;"><input id="teleSkipExisting" type="checkbox" checked /> Bỏ qua video có sẵn</label>
+                <label class="check" style="font-size:12.5px; margin:0;" title="Bỏ tích (mặc định) để tạo thêm clip _2, _3 cho CÙNG 1 tấm ảnh mà không bị báo Đã có sẵn!"><input id="teleSkipExisting" type="checkbox" /> Bỏ qua nếu đã có (bỏ tích để tạo nhiều clip cho 1 ảnh)</label>
               </div>
               <div class="row" style="gap:4px;">
                 <button class="small soft-matcha" style="padding:3px 7px; font-size:11px;" onclick="saveCurrentTelePromptPreset()">⭐ Lưu mẫu</button>
@@ -1477,6 +1509,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <div class="sv-action-left">
           <button class="small sv-btn-add" onclick="pickTeleImages()">+ Chọn ảnh</button>
           <button class="small" onclick="pickTeleImageFolder()">+ Chọn thư mục</button>
+          <select id="teleClipsPerImg" onchange="renderTeleImages()" style="padding:5px 8px; font-weight:700; color:#6ee7b7;" title="Số video muốn tạo cho MỖI tấm ảnh (tự đánh số _2, _3 không trùng!)"><option value="1" selected>×1 clip / ảnh</option><option value="2">×2 clip / ảnh</option><option value="3">×3 clip / ảnh</option></select>
           <button id="teleImportCgptBtn" class="small soft-warm hidden" onclick="importCgptFolderToTele()">✨ Từ ChatGPT</button>
           <button class="small sv-btn-apply" onclick="applyTeleSharedPromptToAllRows()">📋 Áp Prompt cho tất cả dòng</button>
           <button id="teleRetryFailedBtn" class="small sv-btn-warn hidden" onclick="retryTeleFailed()">↻ Chạy lại lỗi (0)</button>
@@ -1604,7 +1637,26 @@ let dragAutoScrollRaf = null;
 let scanNonce = Date.now();
 let previewState = { items: [], idx: 0, title: "", audioOnly: false };
 
-function minRequiredClips() { return currentCategory === "fashion" ? 3 : 2; }
+function getSelectedClipCount() {
+  const el = document.getElementById("clipCountSelect");
+  const n = el ? Number(el.value || 3) : (currentCategory === "pants" ? 2 : 3);
+  return n === 2 ? 2 : 3;
+}
+function setSelectedClipCount(n, rescan) {
+  const v = (Number(n) === 2) ? "2" : "3";
+  const el = document.getElementById("clipCountSelect");
+  if (el) el.value = v;
+  try { localStorage.setItem("ghepclip_clip_count", v); } catch (e) {}
+  if (rescan && document.getElementById("srcFolder").value.trim()) scanSrcFolder();
+  else if (scannedGroups.length) { scannedGroups.forEach(g => _refreshGroupMeta(g)); renderGroups(lastScanMeta); }
+}
+function onClipCountChange() {
+  const n = getSelectedClipCount();
+  try { localStorage.setItem("ghepclip_clip_count", String(n)); } catch (e) {}
+  if (document.getElementById("srcFolder").value.trim()) scanSrcFolder();
+  else if (scannedGroups.length) { scannedGroups.forEach(g => _refreshGroupMeta(g)); renderGroups(lastScanMeta); }
+}
+function minRequiredClips() { return getSelectedClipCount(); }
 function isGroupReadyForCategory(g) { return g && g.count >= minRequiredClips(); }
 function mediaUrl(path) { return "/api/media?path=" + encodeURIComponent(path) + "&v=" + scanNonce; }
 function _currentPlayingPath() {
@@ -1852,7 +1904,7 @@ async function scanSrcFolder() {
     if (foodBtn) foodBtn.disabled = true;
   }
   try {
-    const data = await api("/api/scan", { folder, output_dir: outDir || null, sort_by: sortBy, group_by: groupBy, similarity_threshold: threshold, expected_clips: currentCategory === "pants" ? 2 : 3, focus_zone: currentCategory === "pants" ? "lower" : "full", food_keywords: foodKeywords });
+    const data = await api("/api/scan", { folder, output_dir: outDir || null, sort_by: sortBy, group_by: groupBy, similarity_threshold: threshold, expected_clips: getSelectedClipCount(), focus_zone: currentCategory === "pants" ? "lower" : "full", food_keywords: foodKeywords });
     summary.className = "pill";
     document.getElementById("outFolder").value = data.output_dir;
     scanNonce = Date.now();
@@ -1872,6 +1924,8 @@ async function scanSrcFolder() {
 
 function renderGroups(data) {
   const list = document.getElementById("groupList");
+  const rightScroll = document.getElementById("batchRightScroll");
+  const prevRightScrollTop = rightScroll ? rightScroll.scrollTop : 0;
   const summary = document.getElementById("scanSummary");
   const totalFiles = (data && data.total_files != null) ? data.total_files : lastScanMeta.total_files;
   const gMode = (data && data.group_by) ? data.group_by : (lastScanMeta.group_by || "name");
@@ -1954,6 +2008,8 @@ function renderGroups(data) {
         <div class="gv-num">${idx + 1}</div>
         <div class="gv-actions">
           <button class="gv-act-btn hold ${isHeld ? "active" : ""}" title="${isHeld ? "Đang giữ ảnh này" : "Giữ ảnh này để cuộn chuột lên/xuống rồi thả vào bộ khác"}" onclick="event.stopPropagation();toggleHoldClip(${gIdx},${idx})">✋</button>
+          ${gIdx > 0 ? `<button class="gv-act-btn" title="Chuyển clip này lên bộ phía trên" onclick="event.stopPropagation();moveClipToAdjacentGroup(${gIdx},${idx},-1)">↑</button>` : ""}
+          ${gIdx < scannedGroups.length - 1 ? `<button class="gv-act-btn" title="Chuyển clip này xuống bộ phía dưới" onclick="event.stopPropagation();moveClipToAdjacentGroup(${gIdx},${idx},1)">↓</button>` : ""}
           ${idx > 0 ? `<button class="gv-act-btn" onclick="event.stopPropagation();moveGroupClip(${gIdx},${idx},-1)">←</button>` : ""}
           ${idx < g.clips.length - 1 ? `<button class="gv-act-btn" onclick="event.stopPropagation();moveGroupClip(${gIdx},${idx},1)">→</button>` : ""}
           <button class="gv-act-btn del" onclick="event.stopPropagation();removeGroupClip(${gIdx},${idx})">✕</button>
@@ -1998,6 +2054,7 @@ function renderGroups(data) {
   }).join("");
 
   list.scrollTop = prevScrollTop;
+  if (rightScroll) rightScroll.scrollTop = prevRightScrollTop;
   syncHoldDockUI();
   const readyGroups = scannedGroups.filter(g => isGroupReadyForCategory(g));
   document.getElementById("selectAll").checked = readyGroups.length > 0 && readyGroups.every(g => selectedIds.has(g.id));
@@ -2046,22 +2103,23 @@ function stopDragAutoScroll() {
 function _dragAutoScrollStep() {
   if (!dragState) { stopDragAutoScroll(); return; }
   if (dragPointerY != null) {
-    const list = document.getElementById("groupList");
     const y = dragPointerY;
+    const candidates = [document.getElementById("batchRightScroll"), document.getElementById("groupList")];
     let scrolledInner = false;
-    if (list) {
-      const rect = list.getBoundingClientRect();
-      const edge = Math.min(130, Math.max(70, rect.height * 0.24));
+    for (const sc of candidates) {
+      if (!sc || sc.scrollHeight <= sc.clientHeight + 4) continue;
+      const rect = sc.getBoundingClientRect();
+      const edge = Math.min(140, Math.max(80, rect.height * 0.22));
       if (y < rect.top + edge) {
-        const ratio = Math.min(1.6, (rect.top + edge - y) / edge);
-        const before = list.scrollTop;
-        list.scrollTop -= Math.round(6 + 22 * ratio);
-        scrolledInner = list.scrollTop !== before;
+        const ratio = Math.min(2.0, (rect.top + edge - y) / edge);
+        const before = sc.scrollTop;
+        sc.scrollTop -= Math.round(8 + 26 * ratio);
+        if (sc.scrollTop !== before) { scrolledInner = true; break; }
       } else if (y > rect.bottom - edge) {
-        const ratio = Math.min(1.6, (y - (rect.bottom - edge)) / edge);
-        const before = list.scrollTop;
-        list.scrollTop += Math.round(6 + 22 * ratio);
-        scrolledInner = list.scrollTop !== before;
+        const ratio = Math.min(2.0, (y - (rect.bottom - edge)) / edge);
+        const before = sc.scrollTop;
+        sc.scrollTop += Math.round(8 + 26 * ratio);
+        if (sc.scrollTop !== before) { scrolledInner = true; break; }
       }
     }
     const vh = window.innerHeight || 800;
@@ -2150,7 +2208,7 @@ function splitHeldClipToNewGroup() {
   const existing = new Set(scannedGroups.map(g => g.id.toLowerCase()));
   let newId = rawStem, k = 2;
   while (existing.has(newId.toLowerCase())) newId = `${rawStem} (${k++})`;
-  scannedGroups.unshift({ id: newId, output_name: newId + ".mp4", clips: [moved], count: 1, already_exists: false, status_hint: "incomplete", expected_clips: currentCategory === "pants" ? 2 : 3 });
+  scannedGroups.unshift({ id: newId, output_name: newId + ".mp4", clips: [moved], count: 1, already_exists: false, status_hint: "incomplete", expected_clips: getSelectedClipCount() });
   renderGroups(lastScanMeta);
 }
 function autoScrollGroupList(ev) {
@@ -2182,13 +2240,20 @@ function onBatchGroupDragStart(ev, gIdx) {
 function onAnyDragEnd() { dragState = null; stopDragAutoScroll(); clearDragHighlights(); }
 function onBatchGroupDragOver(ev) {
   if (!dragState) return;
+  if (typeof ev.clientY === "number" && ev.clientY > 0) dragPointerY = ev.clientY;
   ev.preventDefault();
   ev.dataTransfer.dropEffect = "move";
   document.querySelectorAll(".drag-over-group").forEach(el => { if (el !== ev.currentTarget) el.classList.remove("drag-over-group"); });
   ev.currentTarget.classList.add("drag-over-group");
 }
+function moveClipToAdjacentGroup(gIdx, cIdx, delta) {
+  const dstGIdx = gIdx + delta;
+  if (dstGIdx < 0 || dstGIdx >= scannedGroups.length) return;
+  _applyBatchClipTransfer(gIdx, cIdx, dstGIdx, null);
+}
 function onBatchClipDragOver(ev) {
   if (!dragState) return;
+  if (typeof ev.clientY === "number" && ev.clientY > 0) dragPointerY = ev.clientY;
   ev.preventDefault();
   ev.stopPropagation();
   ev.dataTransfer.dropEffect = "move";
@@ -2250,7 +2315,7 @@ function onSplitZoneDrop(ev) {
   const existing = new Set(scannedGroups.map(g => g.id.toLowerCase()));
   let newId = rawStem, k = 2;
   while (existing.has(newId.toLowerCase())) newId = `${rawStem} (${k++})`;
-  scannedGroups.unshift({ id: newId, output_name: newId + ".mp4", clips: [moved], count: 1, already_exists: false, status_hint: "incomplete", expected_clips: currentCategory === "pants" ? 2 : 3 });
+  scannedGroups.unshift({ id: newId, output_name: newId + ".mp4", clips: [moved], count: 1, already_exists: false, status_hint: "incomplete", expected_clips: getSelectedClipCount() });
   renderGroups(lastScanMeta);
 }
 
@@ -2283,9 +2348,11 @@ function toggleSelectAll(checked) {
 
 function updateBatchButton() {
   const btn = document.getElementById("startBatchBtn");
+  if (!btn || mergeWasRunning) return;
   const n = selectedIds.size;
+  btn.classList.remove("btn-running-red");
   btn.disabled = n === 0;
-  btn.textContent = n > 0 ? `Bắt đầu ghép ${n} bộ clip` : "Bắt đầu ghép hàng loạt";
+  btn.textContent = n > 0 ? `▶ Bắt đầu ghép ${n} bộ clip` : "▶ Bắt đầu ghép hàng loạt";
 }
 
 function updateMusicVolLabel() {
@@ -2345,6 +2412,7 @@ function applyPreset(kind) {
     document.getElementById("clipSpeed").value = "1";
     document.getElementById("bestHookFirst").checked = false;
     document.getElementById("muteOrig").checked = false;
+    setSelectedClipCount(kind === "pants" ? 2 : 3, false);
     if (grpSel && grpSel.value === "food") {
       grpSel.value = "name";
       if (visThr) visThr.classList.add("hidden");
@@ -2377,6 +2445,11 @@ function loadSavedMusic() {
     if (p) document.getElementById("musicPath").value = p;
     if (v) document.getElementById("musicVol").value = v;
     const savedCat = localStorage.getItem("ghepclip_cat_v34");
+    const savedClipCnt = localStorage.getItem("ghepclip_clip_count");
+    if (savedClipCnt === "2" || savedClipCnt === "3") {
+      const cSel = document.getElementById("clipCountSelect");
+      if (cSel) cSel.value = savedClipCnt;
+    }
     const savedView = localStorage.getItem("ghepclip_batch_view");
     if (savedView === "compact" || savedView === "cards") {
       batchViewMode = savedView;
@@ -2645,8 +2718,10 @@ async function pollStatus() {
 
     fill.style.width = `${s.overall_progress || 0}%`;
 
+    const startBtn = document.getElementById("startBatchBtn");
     if (s.running) {
       mergeWasRunning = true;
+      if (startBtn) { startBtn.classList.add("btn-running-red"); startBtn.disabled = true; startBtn.textContent = `🔴 Đang ghép ${s.completed + 1}/${s.total}...`; }
       title.textContent = `Đang ghép ${s.completed + 1}/${s.total}: ${s.current_id || "..."} (${s.overall_progress}%)`;
       sub.textContent = `${s.current_stage || ""} • Thời gian: ${s.elapsed_sec}s`;
       cancelBtn.classList.remove("hidden");
@@ -2655,6 +2730,7 @@ async function pollStatus() {
       envPill.textContent = `Đang chạy ngầm ${s.completed}/${s.total}`;
     } else {
       if (mergeWasRunning && !s.cancelled) { mergeWasRunning = false; playCompletionChime(); } else { mergeWasRunning = false; }
+      updateBatchButton();
       cancelBtn.classList.add("hidden");
       bgHint.classList.add("hidden");
       openBtn.classList.toggle("hidden", !lastOutputDir);
@@ -2667,12 +2743,10 @@ async function pollStatus() {
       if (document.getElementById("srcFolder").value.trim()) scanSrcFolder();
     }
 
-    document.getElementById("jobRows").innerHTML = (s.items || []).map(it => `
-      <div class="job-row">
-        <div><b>${escapeHtml(it.id)}</b> → ${escapeHtml(it.output_name)}</div>
-        <div class="st-${it.status}">${escapeHtml(it.message)}</div>
-      </div>
-    `).join("");
+    document.getElementById("jobRows").innerHTML = (s.items || []).map(it => {
+      const fixHtml = it.status === "error" ? _renderErrorFixTip(it.message) : "";
+      return `<div class="job-row"><div><b>${escapeHtml(it.id)}</b> → ${escapeHtml(it.output_name)}</div><div class="st-${it.status}" style="text-align:right;">${escapeHtml(it.message)}${fixHtml}</div></div>`;
+    }).join("");
 
     const logBox = document.getElementById("logBox");
     logBox.textContent = (s.logs || []).join("\n");
@@ -2971,8 +3045,31 @@ async function startCgptBatch() {
   } catch (e) { alert(e.message); }
 }
 function startCgptStatusPolling() { if (cgptPollTimer) clearInterval(cgptPollTimer); pollCgptStatus(); cgptPollTimer = setInterval(pollCgptStatus, 1800); }
+function _explainErrorReasonAndFix(rawMsg) {
+  const s = String(rawMsg || "").trim(), low = s.toLowerCase();
+  if (low.includes("đã dừng") || low.includes("đã bỏ qua") || low.includes("bỏ qua")) return null;
+  if (low.includes("ổ cứng") || low.includes("download.save_as: canceled") || low.includes("no space left") || low.includes("enospc") || low.includes("đầy")) return { reason: "Ổ cứng sắp đầy hoặc bị hủy tải", fix: "Dọn trống ít nhất 3–5 GB (Thùng rác / clip cũ) rồi bấm ↻ Tạo lại." };
+  if (low.includes("menu 📎") || low.includes("khung gửi ảnh") || low.includes("attach")) return { reason: "Telegram Web chưa bung được menu gửi ảnh 📎", fix: "Bấm 'Mở Telegram Web K' để tải lại đúng khung chat Bot, rồi bấm ↻ Tạo lại." };
+  if (low.includes("hết lượt") || low.includes("quota") || low.includes("gia hạn") || low.includes("muagoi") || low.includes("cần 1 video")) return { reason: "Tài khoản Bot đã hết lượt tạo", fix: "Nạp thêm gói trên Bot hoặc đổi sang con Bot khác rồi bấm Tiếp tục." };
+  if (low.includes("quá tải") || low.includes("rate") || low.includes("quá nhanh") || low.includes("limit") || low.includes("too many")) return { reason: "Bot đang bị quá tải tạm thời", fix: "Đợi 30 giây hoặc tăng 'Nghỉ' lên 8s rồi bấm Tiếp tục / ↻ Tạo lại." };
+  if (low.includes("timeout") || low.includes("quá thời gian") || low.includes("chưa nhận được video") || low.includes("chưa trả video") || low.includes("quá lâu")) return { reason: "Bot xử lý lâu hơn thời gian chờ", fix: "Tăng ô 'Chờ' lên 8–10 phút rồi bấm nút ↻ tạo lại dòng này." };
+  if (low.includes("xác nhận tạo") || low.includes("không bấm được") || low.includes("thông số")) return { reason: "Bot phản hồi chậm hoặc đang kẹt ở menu cũ", fix: "Gõ /cancel trong Telegram Web rồi bấm nút ↻ tạo lại dòng này." };
+  if (low.includes("không thấy file ảnh") || low.includes("no such file") || low.includes("filenotfound")) return { reason: "Ảnh gốc đã bị dời hoặc xoá khỏi máy", fix: "Bấm '+ Chọn ảnh' chọn lại tấm ảnh đó từ vị trí hiện tại." };
+  if (low.includes("qr") || low.includes("đăng nhập") || low.includes("chưa nối") || low.includes("extension") || low.includes("chatgpt")) return { reason: "Chưa kết nối hoặc chưa đăng nhập trình duyệt", fix: "Bấm nút mở Chrome (Telegram / ChatGPT), đăng nhập sẵn rồi bấm Tiếp tục." };
+  if (low.includes("ffmpeg") || low.includes("moov") || low.includes("invalid data") || low.includes("codec") || low.includes("corrupt")) return { reason: "File video gốc bị lỗi hoặc tải chưa xong", fix: "Mở xem thử clip gốc có lỗi không, hoặc đổi Tuỳ chọn xuất sang 'Chuẩn hoá MP4' rồi ghép lại." };
+  return { reason: s || "Lỗi kết nối tạm thời", fix: "Kiểm tra mạng & cửa sổ Bot/ChatGPT rồi bấm nút ↻ ở cuối dòng để chạy lại." };
+}
+function _renderErrorFixTip(rawMsg) {
+  const info = _explainErrorReasonAndFix(rawMsg);
+  return info ? `<div class="err-fix-tip">💡 <b>Cách xử lý:</b> ${escapeHtml(info.fix)}</div>` : "";
+}
 function _formatStatusBadge(status, message) {
   const ico = status === "done" ? "✓" : status === "running" ? "⚡" : status === "error" ? "✗" : status === "skipped" ? "⏭" : status === "cancelled" ? "⏹" : "⏳";
+  if (status === "error") {
+    const info = _explainErrorReasonAndFix(message);
+    const pill = `<span class="qt-status-pill st-error" title="${escapeHtml(message || '')}">${ico} ${escapeHtml(message || status)}</span>`;
+    return info ? (pill + `<div class="err-fix-tip">💡 <b>Giải pháp:</b> ${escapeHtml(info.fix)}</div>`) : pill;
+  }
   return `<span class="qt-status-pill st-${escapeHtml(status)}">${ico} ${escapeHtml(message || status)}</span>`;
 }
 function _renderCgptOutputCell(it) {
@@ -3017,16 +3114,19 @@ async function pollCgptStatus() {
     if (cntPill) { cntPill.textContent = `${s.succeeded}/${s.total} xong` + (s.failed ? ` • ${s.failed} lỗi` : ""); cntPill.className = s.failed ? "pill warn" : "pill ok"; }
     if (liveBtn) liveBtn.classList.toggle("hidden", !s.running);
     if (retryBtn) { const showRetry = (s.failed > 0 && (!s.running || s.paused)); retryBtn.classList.toggle("hidden", !showRetry); if (s.failed > 0) retryBtn.textContent = `↻ Chạy lại lỗi (${s.failed})`; }
+    const cgptStartBtn = document.getElementById("startCgptBtn");
     if (s.running) {
       cgptWasRunning = true;
+      if (cgptStartBtn) { cgptStartBtn.classList.add("btn-running-red"); cgptStartBtn.disabled = true; cgptStartBtn.textContent = s.paused ? `🔴 Tạm dừng (${s.completed}/${s.total})` : `🔴 Đang tạo ảnh (${s.completed}/${s.total})...`; }
       document.getElementById("cgptProgTitle").textContent = s.paused ? `⏸ Tạm dừng (${s.completed}/${s.total})` : `⚡ Đang tạo (${s.completed}/${s.total} • ${s.overall_progress}%)`;
       document.getElementById("cgptProgSub").textContent = `${s.elapsed_sec}s`;
       if (pb) { pb.classList.remove("hidden"); pb.textContent = s.paused ? "▶ Tiếp tục" : "⏸ Tạm dừng"; }
       if (sb) sb.classList.remove("hidden"); if (cb) cb.classList.remove("hidden"); if (ob) ob.classList.toggle("hidden", !cgptLastOutDir);
       if (clearDoneBtn) clearDoneBtn.classList.add("hidden"); if (trashOldBtn) trashOldBtn.classList.add("hidden");
-      if (ban) { if (s.paused && s.pause_reason) { ban.textContent = "⏸ " + s.pause_reason; ban.classList.remove("hidden"); } else ban.classList.add("hidden"); }
+      if (ban) { if (s.paused && s.pause_reason) { ban.innerHTML = `⏸ <b>${escapeHtml(s.pause_reason)}</b>${_renderErrorFixTip(s.pause_reason)}`; ban.classList.remove("hidden"); } else ban.classList.add("hidden"); }
     } else {
       if (cgptWasRunning && !s.cancelled) { cgptWasRunning = false; playCompletionChime(); } else { cgptWasRunning = false; }
+      if (cgptStartBtn) { cgptStartBtn.classList.remove("btn-running-red"); cgptStartBtn.disabled = false; cgptStartBtn.textContent = cgptImages.length ? `▶ Tạo ${cgptImages.length} ảnh 4K` : "▶ Bắt đầu tạo ảnh"; }
       if (pb) pb.classList.add("hidden"); if (sb) sb.classList.add("hidden"); if (cb) cb.classList.add("hidden"); if (ban) ban.classList.add("hidden"); if (ob) ob.classList.toggle("hidden", !cgptLastOutDir);
       if (clearDoneBtn) clearDoneBtn.classList.toggle("hidden", cgptLastSucceeded <= 0);
       if (trashOldBtn) { trashOldBtn.classList.toggle("hidden", cgptLastSucceeded <= 0); if (cgptLastSucceeded > 0) trashOldBtn.textContent = `🗑️ Xoá ${cgptLastSucceeded} ảnh gốc cũ`; }
@@ -3250,18 +3350,21 @@ function updateTeleExtUi(st) {
     badge.className = "pill warn"; badge.textContent = "⚪ Chưa mở Telegram Web K";
   }
 }
+function _getTeleClipsPerImg() { const el = document.getElementById("teleClipsPerImg"); return Math.max(1, Math.min(3, el ? Number(el.value || 1) : 1)); }
+function duplicateTeleImage(i) { const src = teleImages[i]; if (!src) return; teleImages.splice(i + 1, 0, { ...src }); if (telePromptMode === "rotate") _applyTeleRotateToDraftRows(false); updateTeleModeHintAndBatches(); renderTeleImages(); }
 function renderTeleImages() {
   const tbody = document.getElementById("teleTableBody"), c = document.getElementById("teleImgCount"), b = document.getElementById("startTeleBtn");
+  const mult = _getTeleClipsPerImg(), totalVids = teleImages.length * mult;
   if (!teleImages.length) {
     if (c) { c.textContent = "0 ảnh"; c.className = "pill"; }
-    if (b) b.textContent = "▶ Bắt đầu tạo video";
+    if (b && !teleWasRunning) { b.classList.remove("btn-running-red"); b.disabled = false; b.textContent = "▶ Bắt đầu tạo video"; }
     if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:54px 16px; color:var(--muted);"><div style="font-size:26px; margin-bottom:6px;">⚡</div>Bấm <b>+ Chọn ảnh</b> hoặc <b>+ Chọn thư mục</b> — mỗi ảnh kèm câu lệnh &amp; video trả về từ Bot Grok sẽ hiển thị trực tiếp từng dòng tại đây!</td></tr>`;
     return;
   }
-  if (c) { c.textContent = `${teleImages.length} ảnh`; c.className = "pill ok"; }
-  if (b) b.textContent = `▶ Tạo ${teleImages.length} video Grok`;
+  if (c) { c.textContent = mult > 1 ? `${teleImages.length} ảnh × ${mult} = ${totalVids} clip` : `${teleImages.length} ảnh`; c.className = "pill ok"; }
+  if (b && !teleWasRunning) { b.classList.remove("btn-running-red"); b.disabled = false; b.textContent = mult > 1 ? `▶ Tạo ${totalVids} video Grok (×${mult})` : `▶ Tạo ${totalVids} video Grok`; }
   if (!tbody) return;
-  tbody.innerHTML = teleImages.map((img, i) => `<tr><td class="qt-idx">${i+1}</td><td><img class="qt-thumb" loading="lazy" src="/api/image?path=${encodeURIComponent(img.path)}" alt="" onclick="previewFullImage('${encodeURIComponent(img.path)}','${encodeURIComponent(img.name)}')" /></td><td><div class="qt-fname" title="${escapeHtml(img.name)}">${escapeHtml(img.name)}</div><div class="qt-sub">Ảnh #${i+1}</div>${_batchBadgeHtml(img.batch_no, img.rotate_slot)}</td><td><textarea id="teleRowPrompt_${i}" class="qt-prompt" rows="3" oninput="onTeleDraftPromptChange(${i}, this.value)">${escapeHtml(img.prompt || "")}</textarea></td><td><span class="qt-status-pill st-pending">⏳ Chờ chạy</span></td><td style="color:var(--muted); font-size:11px;">Chưa tạo</td><td><div class="qt-act-btns"><button class="qt-act-btn del" onclick="removeTeleImage(${i})">✕</button></div></td></tr>`).join("");
+  tbody.innerHTML = teleImages.map((img, i) => `<tr><td class="qt-idx">${i+1}</td><td><img class="qt-thumb" loading="lazy" src="/api/image?path=${encodeURIComponent(img.path)}" alt="" onclick="previewFullImage('${encodeURIComponent(img.path)}','${encodeURIComponent(img.name)}')" /></td><td><div class="qt-fname" title="${escapeHtml(img.name)}">${escapeHtml(img.name)}</div><div class="qt-sub">Ảnh #${i+1}${mult > 1 ? ` • tạo ${mult} clip` : ""}</div>${_batchBadgeHtml(img.batch_no, img.rotate_slot)}</td><td><textarea id="teleRowPrompt_${i}" class="qt-prompt" rows="3" oninput="onTeleDraftPromptChange(${i}, this.value)">${escapeHtml(img.prompt || "")}</textarea></td><td><span class="qt-status-pill st-pending">⏳ Chờ chạy</span></td><td style="color:var(--muted); font-size:12px;">Chưa tạo</td><td><div class="qt-act-btns"><button class="qt-act-btn retry" title="Nhân bản dòng này để tạo thêm 1 clip nữa cho ảnh này" onclick="duplicateTeleImage(${i})">+1</button><button class="qt-act-btn del" onclick="removeTeleImage(${i})">✕</button></div></td></tr>`).join("");
 }
 function removeTeleImage(i) { teleImages.splice(i, 1); if (telePromptMode === "rotate") _applyTeleRotateToDraftRows(false); updateTeleModeHintAndBatches(); renderTeleImages(); }
 function clearTeleImages() { teleImages = []; teleTableKey = ""; teleNextBatchNo = 1; teleEditBatchNo = 0; updateTeleModeHintAndBatches(); renderTeleImages(); }
@@ -3275,8 +3378,7 @@ async function pickTeleImages() {
       const bNo = teleNextBatchNo++; teleEditBatchNo = 0;
       for (const p of r.paths) teleImages.push({ path: p, name: baseName(p), prompt: shared, batch_no: bNo, _customPrompt: false });
     } else {
-      const ex = new Set(teleImages.map(x => x.path));
-      for (const p of r.paths) if (!ex.has(p)) { teleImages.push({ path: p, name: baseName(p), prompt: telePromptMode === "per_image" ? "" : shared, batch_no: 0, _customPrompt: telePromptMode === "per_image" }); ex.add(p); }
+      for (const p of r.paths) teleImages.push({ path: p, name: baseName(p), prompt: telePromptMode === "per_image" ? "" : shared, batch_no: 0, _customPrompt: telePromptMode === "per_image" });
     }
     if (telePromptMode === "rotate") _applyTeleRotateToDraftRows(false);
     const outEl = document.getElementById("teleOutFolder");
@@ -3321,7 +3423,18 @@ async function startTeleBatch() {
     const durEl = document.getElementById("teleDuration");
     const qualEl = document.getElementById("teleQuality");
     const bpEl = document.getElementById("teleBotProfile");
-    await api("/api/tele_web/start", { images: teleImages.map(im => ({ path: im.path, name: im.name, prompt: (im.prompt || "").trim() || promptText, batch_no: im.batch_no || 0 })), prompt: promptText, output_dir: outDir, delay_sec: Number(document.getElementById("teleDelaySec").value || 4), timeout_sec: Number(document.getElementById("teleTimeoutSec").value || 300), skip_existing: document.getElementById("teleSkipExisting").checked, auto_retry_end: ar ? Boolean(ar.checked) : true, aspect_ratio: arEl ? arEl.value : "9:16", duration: durEl ? durEl.value : "10s", quality: qualEl ? qualEl.value : "1080p", bot_profile: bpEl ? bpEl.value : "grok_studio", headless: hideEl ? Boolean(hideEl.checked) : false });
+    const mult = _getTeleClipsPerImg();
+    const expandedImages = [];
+    let rotIdx = 0;
+    for (const im of teleImages) {
+      for (let k = 0; k < mult; k++) {
+        let pText = (im.prompt || "").trim() || promptText;
+        if (telePromptMode === "rotate" && rotList.length) pText = rotList[rotIdx % rotList.length];
+        expandedImages.push({ path: im.path, name: im.name, prompt: pText, batch_no: im.batch_no || 0 });
+        rotIdx++;
+      }
+    }
+    await api("/api/tele_web/start", { images: expandedImages, prompt: promptText, output_dir: outDir, delay_sec: Number(document.getElementById("teleDelaySec").value || 4), timeout_sec: Number(document.getElementById("teleTimeoutSec").value || 300), skip_existing: document.getElementById("teleSkipExisting").checked, auto_retry_end: ar ? Boolean(ar.checked) : true, aspect_ratio: arEl ? arEl.value : "9:16", duration: durEl ? durEl.value : "10s", quality: qualEl ? qualEl.value : "1080p", bot_profile: bpEl ? bpEl.value : "grok_studio", headless: hideEl ? Boolean(hideEl.checked) : false });
     startTeleStatusPolling();
   } catch (e) { alert(e.message); }
 }
@@ -3365,16 +3478,19 @@ async function pollTeleStatus() {
     if (cntPill) { cntPill.textContent = `${s.succeeded}/${s.total} xong` + (s.failed ? ` • ${s.failed} lỗi` : ""); cntPill.className = s.failed ? "pill warn" : "pill ok"; }
     if (liveBtn) liveBtn.classList.toggle("hidden", !s.running);
     if (retryBtn) { const sr = (s.failed > 0 && (!s.running || s.paused)); retryBtn.classList.toggle("hidden", !sr); if (s.failed > 0) retryBtn.textContent = `↻ Chạy lại lỗi (${s.failed})`; }
+    const teleStartBtn = document.getElementById("startTeleBtn");
     if (s.running) {
       teleWasRunning = true;
+      if (teleStartBtn) { teleStartBtn.classList.add("btn-running-red"); teleStartBtn.disabled = true; teleStartBtn.textContent = s.paused ? `🔴 Tạm dừng (${s.completed}/${s.total})` : `🔴 Đang tạo video (${s.completed}/${s.total})...`; }
       document.getElementById("teleProgTitle").textContent = s.paused ? `⏸ Tạm dừng (${s.completed}/${s.total})` : `⚡ Đang tạo (${s.completed}/${s.total} • ${s.overall_progress}%)`;
       document.getElementById("teleProgSub").textContent = `${s.elapsed_sec}s`;
       if (pb) { pb.classList.remove("hidden"); pb.textContent = s.paused ? "▶ Tiếp tục" : "⏸ Tạm dừng"; }
       if (sb) sb.classList.remove("hidden"); if (cb) cb.classList.remove("hidden"); if (ob) ob.classList.toggle("hidden", !teleLastOutDir);
       if (mergeBtn) mergeBtn.classList.add("hidden"); if (clearDoneBtn) clearDoneBtn.classList.add("hidden"); if (trashBtn) trashBtn.classList.add("hidden");
-      if (ban) { if (s.paused && s.pause_reason) { ban.textContent = "⏸ " + s.pause_reason; ban.classList.remove("hidden"); } else ban.classList.add("hidden"); }
+      if (ban) { if (s.paused && s.pause_reason) { ban.innerHTML = `⏸ <b>${escapeHtml(s.pause_reason)}</b>${_renderErrorFixTip(s.pause_reason)}`; ban.classList.remove("hidden"); } else ban.classList.add("hidden"); }
     } else {
       if (teleWasRunning && !s.cancelled) { teleWasRunning = false; playCompletionChime(); } else teleWasRunning = false;
+      if (teleStartBtn) { teleStartBtn.classList.remove("btn-running-red"); teleStartBtn.disabled = false; const m = _getTeleClipsPerImg(), tv = teleImages.length * m; teleStartBtn.textContent = tv ? (m > 1 ? `▶ Tạo ${tv} video Grok (×${m})` : `▶ Tạo ${tv} video Grok`) : "▶ Bắt đầu tạo video"; }
       if (pb) pb.classList.add("hidden"); if (sb) sb.classList.add("hidden"); if (cb) cb.classList.add("hidden"); if (ban) ban.classList.add("hidden"); if (ob) ob.classList.toggle("hidden", !teleLastOutDir);
       if (mergeBtn) mergeBtn.classList.toggle("hidden", !teleLastOutDir || teleLastSucceeded <= 0);
       if (clearDoneBtn) clearDoneBtn.classList.toggle("hidden", teleLastSucceeded <= 0);
@@ -3918,7 +4034,7 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                 return
 
             if parsed.path == "/api/tele_web/start":
-                self._send_json(TELE_PW.start(images=list(body.get("images") or []), prompt=str(body.get("prompt") or ""), output_dir=str(body.get("output_dir") or ""), delay_sec=int(body.get("delay_sec", 4)), timeout_sec=int(body.get("timeout_sec", 300)), skip_existing=bool(body.get("skip_existing", True)), auto_retry_end=bool(body.get("auto_retry_end", True)), aspect_ratio=str(body.get("aspect_ratio") or "9:16"), duration=str(body.get("duration") or "10s"), quality=str(body.get("quality") or "1080p"), bot_profile=str(body.get("bot_profile") or "grok_studio"), headless=bool(body.get("headless", False))))
+                self._send_json(TELE_PW.start(images=list(body.get("images") or []), prompt=str(body.get("prompt") or ""), output_dir=str(body.get("output_dir") or ""), delay_sec=int(body.get("delay_sec", 4)), timeout_sec=int(body.get("timeout_sec", 300)), skip_existing=bool(body.get("skip_existing", False)), auto_retry_end=bool(body.get("auto_retry_end", True)), aspect_ratio=str(body.get("aspect_ratio") or "9:16"), duration=str(body.get("duration") or "10s"), quality=str(body.get("quality") or "1080p"), bot_profile=str(body.get("bot_profile") or "grok_studio"), headless=bool(body.get("headless", False))))
                 return
 
             if parsed.path == "/api/tele_web/heartbeat":

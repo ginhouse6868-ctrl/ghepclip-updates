@@ -814,6 +814,7 @@ class TelegramPlaywrightQueue:
 
             batch_id = f"tpw_{int(time.time() * 1000)}"
             used_names: Dict[str, int] = {}
+            used_out_paths: set = set()
             for idx, im in enumerate(images):
                 p = Path(str(im.get("path") or "")).expanduser()
                 if not p.is_file():
@@ -821,10 +822,26 @@ class TelegramPlaywrightQueue:
                 row_prompt = str(im.get("prompt") or "").strip() or clean_prompt
                 batch_no = int(im.get("batch_no") or 0)
                 base_stem = p.stem
-                seen_n = used_names.get(base_stem, 0) + 1
-                used_names[base_stem] = seen_n
-                out_name = f"{base_stem}.mp4" if seen_n == 1 else f"{base_stem}_{seen_n}.mp4"
-                out_path = out_dir / out_name
+                if skip_existing:
+                    seen_n = used_names.get(base_stem, 0) + 1
+                    used_names[base_stem] = seen_n
+                    out_name = f"{base_stem}.mp4" if seen_n == 1 else f"{base_stem}_{seen_n}.mp4"
+                    out_path = out_dir / out_name
+                else:
+                    # Auto-number cleanly (_2, _3, ...) so the user can generate 2-3+ clips from the SAME image
+                    # both within one batch AND across multiple runs without overwriting or skipping!
+                    seq = max(1, used_names.get(base_stem, 0) + 1)
+                    while True:
+                        cand_name = f"{base_stem}.mp4" if seq == 1 else f"{base_stem}_{seq}.mp4"
+                        cand_path = out_dir / cand_name
+                        cand_key = str(cand_path).lower()
+                        if cand_key not in used_out_paths and not (cand_path.is_file() and cand_path.stat().st_size > 25000):
+                            out_name = cand_name
+                            out_path = cand_path
+                            used_names[base_stem] = seq
+                            used_out_paths.add(cand_key)
+                            break
+                        seq += 1
                 item = TelePwItem(
                     task_id=f"{batch_id}_{idx}",
                     index=idx,
@@ -2476,6 +2493,9 @@ class TelegramPlaywrightQueue:
                     self._consecutive_fails = 0
                 except Exception as exc:
                     err_s = str(exc)
+                    low_err = err_s.lower()
+                    if "download.save_as: canceled" in low_err or "no space left" in low_err or "enospc" in low_err:
+                        err_s = "Ổ cứng đầy nên Chrome hủy tải video (hãy dọn trống 3-5 GB rồi tạo lại)"
                     elapsed = round(time.time() - t_start, 1)
                     skipped_by_user = self._skip_flag
                     with self._lock:
