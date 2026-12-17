@@ -34,6 +34,7 @@ TELEGRAM_WEB_K_URL = "https://web.telegram.org/k/"
 MAX_CAPTION_CHARS = 1020
 DEFAULT_PROFILE_DIR = Path.home() / ".ghepclip_tele_pw_profile"
 DEFAULT_META_FILE = Path.home() / ".ghepclip_tele_pw_meta.json"
+DEFAULT_QUEUE_FILE = Path.home() / ".ghepclip_tele_pw_queue.json"
 DEFAULT_BOT_TITLE = "Grok Unlimited Studio 2"
 DEFAULT_BOT_HASH_FALLBACK = "#9288807864"
 MIN_FREE_DISK_MB = 500
@@ -832,6 +833,7 @@ class TelegramPlaywrightQueue:
         self._notify_fn = notify_fn
         self._profile_dir = Path(profile_dir or DEFAULT_PROFILE_DIR)
         self._meta_file = Path(meta_file or DEFAULT_META_FILE)
+        self._queue_file = DEFAULT_QUEUE_FILE if meta_file is None else (Path(meta_file).parent / ".ghepclip_tele_pw_queue.json")
 
         self._cmd_queue: "queue.Queue[Tuple[str, Any]]" = queue.Queue()
         self._shutdown_flag = False
@@ -854,8 +856,9 @@ class TelegramPlaywrightQueue:
         self._browser_error: str = ""
         self._load_meta()
 
-        # Queue state
+        # Queue state (auto-restore unfinished/recent queue from disk just like ToolGrokTele_Mac!)
         self._reset_queue_state()
+        self._load_queue_state()
 
         # Dedicated Playwright thread (started lazily on first browser/batch command)
         self._thread: Optional[threading.Thread] = None
@@ -916,6 +919,103 @@ class TelegramPlaywrightQueue:
         self._consecutive_fails = 0
         self._items: List[TelePwItem] = []
         self._logs: List[str] = []
+
+    def _save_queue_state_locked(self) -> None:
+        """Persist current Telegram queue to disk so closing/updating app NEVER loses rows."""
+        try:
+            if not self._items:
+                if self._queue_file.is_file():
+                    self._queue_file.unlink()
+                return
+            payload = {
+                "prompt": self._prompt,
+                "output_dir": self._output_dir,
+                "delay_sec": self._delay_sec,
+                "timeout_sec": self._timeout_sec,
+                "aspect_ratio": self._aspect_ratio,
+                "duration": self._duration,
+                "quality": self._quality,
+                "bot_profile": self._bot_profile,
+                "auto_retry_end": self._auto_retry_end,
+                "headless_pref": self._headless_pref,
+                "items": [
+                    {
+                        "task_id": it.task_id,
+                        "index": it.index,
+                        "image_path": it.image_path,
+                        "image_name": it.image_name,
+                        "prompt": it.prompt,
+                        "output_name": it.output_name,
+                        "output_path": it.output_path,
+                        "batch_no": it.batch_no,
+                        "status": "pending" if it.status == "running" else it.status,
+                        "message": "⏳ Chờ chạy lại..." if it.status == "running" else it.message,
+                        "elapsed_sec": it.elapsed_sec,
+                        "size_mb": it.size_mb,
+                        "retries": it.retries,
+                    }
+                    for it in self._items
+                ],
+            }
+            tmp = self._queue_file.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(tmp, self._queue_file)
+        except Exception:
+            pass
+
+    def _load_queue_state(self) -> None:
+        try:
+            if not self._queue_file.is_file():
+                return
+            d = json.loads(self._queue_file.read_text(encoding="utf-8"))
+            raw_items = d.get("items") or []
+            if not isinstance(raw_items, list) or not raw_items:
+                return
+            restored: List[TelePwItem] = []
+            for idx, r in enumerate(raw_items):
+                if not isinstance(r, dict) or not r.get("image_path"):
+                    continue
+                st = str(r.get("status") or "pending")
+                if st == "running":
+                    st = "pending"
+                restored.append(
+                    TelePwItem(
+                        task_id=str(r.get("task_id") or f"restored_{idx}"),
+                        index=idx,
+                        image_path=str(r.get("image_path") or ""),
+                        image_name=str(r.get("image_name") or ""),
+                        prompt=str(r.get("prompt") or ""),
+                        output_name=str(r.get("output_name") or ""),
+                        output_path=str(r.get("output_path") or ""),
+                        batch_no=int(r.get("batch_no") or 0),
+                        status=st,
+                        message=str(r.get("message") or "Đang chờ..."),
+                        elapsed_sec=float(r.get("elapsed_sec") or 0.0),
+                        size_mb=float(r.get("size_mb") or 0.0),
+                        retries=int(r.get("retries") or 0),
+                    )
+                )
+            if not restored:
+                return
+            self._prompt = str(d.get("prompt") or "")
+            self._output_dir = str(d.get("output_dir") or "")
+            self._delay_sec = int(d.get("delay_sec") or 4)
+            self._timeout_sec = int(d.get("timeout_sec") or 300)
+            self._aspect_ratio = str(d.get("aspect_ratio") or "9:16")
+            self._duration = str(d.get("duration") or "10s")
+            self._quality = str(d.get("quality") or "1080p")
+            bp = str(d.get("bot_profile") or "grok_studio")
+            self._bot_profile = bp if bp in BOT_PROFILES else "grok_studio"
+            self._auto_retry_end = bool(d.get("auto_retry_end", True))
+            self._headless_pref = bool(d.get("headless_pref", False))
+            self._items = restored
+            self._running = False
+            self._done = all(it.status in ("done", "skipped", "error") for it in restored)
+            self._logs.append(
+                f"[{time.strftime('%H:%M:%S')}] 📂 Đã tự khôi phục hàng đợi {len(restored)} clip từ phiên trước!"
+            )
+        except Exception:
+            pass
 
     def _log(self, msg: str) -> None:
         ts = time.strftime("%H:%M:%S")
@@ -1058,6 +1158,7 @@ class TelegramPlaywrightQueue:
                 f"[{time.strftime('%H:%M:%S')}] Bắt đầu tạo {len(self._items)} video trên {bp_label} "
                 f"({self._aspect_ratio} | {self._duration} | {self._quality}, chờ tối đa {self._timeout_sec}s)."
             )
+            self._save_queue_state_locked()
 
         self._ensure_thread()
         self._cmd_queue.put(("run_batch", None))
@@ -1096,6 +1197,7 @@ class TelegramPlaywrightQueue:
                     it.status = "error"
                     it.message = "Đã dừng theo yêu cầu"
             self._logs.append(f"[{time.strftime('%H:%M:%S')}] ✕ Đã dừng toàn bộ hàng đợi Grok.")
+            self._save_queue_state_locked()
             return self._snapshot_locked()
 
     def update_prompt(self, new_prompt: str) -> Dict[str, Any]:
@@ -1186,12 +1288,14 @@ class TelegramPlaywrightQueue:
                 self._running = False
                 self._done = False
                 self._paused = False
+            self._save_queue_state_locked()
             return self._snapshot_locked()
 
     def clear_session(self) -> Dict[str, Any]:
         self._stop_flag = True
         with self._lock:
             self._reset_queue_state()
+            self._save_queue_state_locked()
             return self._snapshot_locked()
 
     def status(self) -> Dict[str, Any]:
@@ -1411,7 +1515,7 @@ class TelegramPlaywrightQueue:
         self._pw = sync_playwright().start()
         launch_args = ["--disable-blink-features=AutomationControlled"]
         if headless or sys.platform == "darwin":
-            launch_args.append("--window-size=1280,820")
+            launch_args.append("--window-size=1360,860")
         else:
             launch_args.append("--start-maximized")
 
@@ -2200,75 +2304,76 @@ class TelegramPlaywrightQueue:
                 cx, cy = int(prep["cx"]), int(prep["cy"])
                 time.sleep(0.35)
 
-                # --- LAYER 1: Safe coordinate right-click Context Menu -> Download ---
-                # Uses page.mouse.click (never hangs on Playwright strict actionability!) + JS contextmenu fallback
+                # --- LAYER 1 (ToolGrokTele_Mac primary path + safe coords): Open Media Viewer -> ↓ Download ---
+                viewer = page.locator(".media-viewer-whole").first
+                opened_viewer = False
                 try:
-                    page.mouse.click(cx, cy, button="right")
-                    time.sleep(0.55)
-                    found_ctx = bool(page.evaluate(_JS_FIND_CONTEXT_DOWNLOAD))
-                    if not found_ctx:
-                        page.evaluate(_JS_DISPATCH_CONTEXTMENU, [cx, cy])
-                        time.sleep(0.55)
-                        found_ctx = bool(page.evaluate(_JS_FIND_CONTEXT_DOWNLOAD))
-                    if found_ctx:
-                        ctx_dl = page.locator('[data-grok-ctx-dl="1"]').first
-                        with page.expect_download(timeout=180000) as dl_info:
-                            try:
-                                ctx_dl.click(force=True, timeout=5000)
-                            except Exception:
-                                page.evaluate("() => { const el = document.querySelector('[data-grok-ctx-dl=\"1\"]'); if (el) el.click(); }")
-                        download = dl_info.value
-                except Exception as exc_ctx:
-                    self._log(f"  ↳ Chuyển sang Media Viewer tải video (lần {attempt}: {str(exc_ctx)[:55]})...")
-                    try:
-                        page.keyboard.press("Escape")
-                        time.sleep(0.3)
-                    except Exception:
-                        pass
+                    for open_i in range(2):
+                        if open_i == 0:
+                            page.mouse.click(cx, cy)
+                        else:
+                            page.evaluate(
+                                "() => { const el = document.querySelector('[data-grok-vid-target=\"1\"]'); if (el) el.click(); }"
+                            )
+                        try:
+                            viewer.wait_for(state="visible", timeout=7000)
+                            opened_viewer = True
+                            break
+                        except Exception:
+                            time.sleep(0.6)
 
-                # --- LAYER 2: Open Media Viewer via safe coordinates -> Download button ---
+                    if opened_viewer:
+                        time.sleep(0.85)
+                        found_mv = bool(page.evaluate(_JS_FIND_MEDIA_VIEWER_DOWNLOAD))
+                        if found_mv:
+                            dl_btn = page.locator('.media-viewer-whole [data-grok-dl-btn="1"]').first
+                            with page.expect_download(timeout=180000) as dl_info:
+                                try:
+                                    dl_btn.click(force=True, timeout=6000)
+                                except Exception:
+                                    page.evaluate("() => { const b = document.querySelector('.media-viewer-whole [data-grok-dl-btn=\"1\"]'); if (b) b.click(); }")
+                            download = dl_info.value
+
+                        # --- LAYER 2: Direct <video src> while Media Viewer is open ---
+                        if download is None:
+                            vsrc = str(page.evaluate(_JS_EXTRACT_VIDEO_SRC, int(video_mid)) or "").strip()
+                            if vsrc:
+                                self._log("  ↳ Dùng chế độ tải trực tiếp luồng MP4 từ Media Viewer...")
+                                with page.expect_download(timeout=180000) as dl_info:
+                                    page.evaluate(_JS_TRIGGER_DIRECT_DOWNLOAD, [vsrc, final_path.name])
+                                download = dl_info.value
+                except Exception as exc_mv:
+                    self._log(f"  ↳ Chuyển sang menu chuột phải tải video (lần {attempt}: {str(exc_mv)[:55]})...")
+                finally:
+                    self._close_media_viewer_hard()
+
+                # --- LAYER 3: Safe coordinate right-click Context Menu -> Download ---
                 if download is None:
-                    viewer = page.locator(".media-viewer-whole").first
-                    opened_viewer = False
                     try:
                         prep = page.evaluate(_JS_PREPARE_VIDEO_TARGET, int(video_mid)) or prep
                         cx, cy = int(prep.get("cx", cx)), int(prep.get("cy", cy))
-                        for open_i in range(2):
-                            if open_i == 0:
-                                page.mouse.click(cx, cy)
-                            else:
-                                page.evaluate(
-                                    "() => { const el = document.querySelector('[data-grok-vid-target=\"1\"]'); if (el) el.click(); }"
-                                )
-                            try:
-                                viewer.wait_for(state="visible", timeout=7000)
-                                opened_viewer = True
-                                break
-                            except Exception:
-                                time.sleep(0.6)
-
-                        if opened_viewer:
-                            time.sleep(0.85)
-                            found_mv = bool(page.evaluate(_JS_FIND_MEDIA_VIEWER_DOWNLOAD))
-                            if found_mv:
-                                dl_btn = page.locator('.media-viewer-whole [data-grok-dl-btn="1"]').first
-                                with page.expect_download(timeout=180000) as dl_info:
-                                    try:
-                                        dl_btn.click(force=True, timeout=6000)
-                                    except Exception:
-                                        page.evaluate("() => { const b = document.querySelector('.media-viewer-whole [data-grok-dl-btn=\"1\"]'); if (b) b.click(); }")
-                                download = dl_info.value
-
-                            # --- LAYER 3: Direct <video src> (stream/ or blob:) download while viewer is open ---
-                            if download is None:
-                                vsrc = str(page.evaluate(_JS_EXTRACT_VIDEO_SRC, int(video_mid)) or "").strip()
-                                if vsrc:
-                                    self._log("  ↳ Dùng chế độ tải trực tiếp luồng MP4 từ Telegram Web...")
-                                    with page.expect_download(timeout=180000) as dl_info:
-                                        page.evaluate(_JS_TRIGGER_DIRECT_DOWNLOAD, [vsrc, final_path.name])
-                                    download = dl_info.value
-                    finally:
-                        self._close_media_viewer_hard()
+                        time.sleep(0.3)
+                        page.mouse.click(cx, cy, button="right")
+                        time.sleep(0.55)
+                        found_ctx = bool(page.evaluate(_JS_FIND_CONTEXT_DOWNLOAD))
+                        if not found_ctx:
+                            page.evaluate(_JS_DISPATCH_CONTEXTMENU, [cx, cy])
+                            time.sleep(0.55)
+                            found_ctx = bool(page.evaluate(_JS_FIND_CONTEXT_DOWNLOAD))
+                        if found_ctx:
+                            ctx_dl = page.locator('[data-grok-ctx-dl="1"]').first
+                            with page.expect_download(timeout=180000) as dl_info:
+                                try:
+                                    ctx_dl.click(force=True, timeout=5000)
+                                except Exception:
+                                    page.evaluate("() => { const el = document.querySelector('[data-grok-ctx-dl=\"1\"]'); if (el) el.click(); }")
+                            download = dl_info.value
+                    except Exception:
+                        try:
+                            page.keyboard.press("Escape")
+                            time.sleep(0.3)
+                        except Exception:
+                            pass
 
                 # --- LAYER 4: Direct bubble <video src> download if still None ---
                 if download is None:
@@ -2610,17 +2715,18 @@ class TelegramPlaywrightQueue:
 
     def _execute_queue(self) -> None:
         try:
-            # Ensure browser is open & logged in
+            # Ensure browser is open & matches user's Hidden/Visible preference (just like ToolGrokTele_Mac!)
             with self._lock:
                 want_headless = self._headless_pref
-            if not self._is_page_alive():
-                ok = self._ensure_browser(headless=want_headless, force_relaunch=False)
+            need_mode_switch = self._is_page_alive() and (self._headless_mode != want_headless)
+            if not self._is_page_alive() or need_mode_switch:
+                ok = self._ensure_browser(headless=want_headless, force_relaunch=need_mode_switch)
                 if not ok:
                     self.pause("Không mở được trình duyệt Chrome Telegram Web K.")
                     return
 
             # Wait up to 90s if user needs to scan QR on visible Chrome
-            st = self._wait_chat_fully_ready(timeout=22.0, settle_sec=1.5)
+            st = self._wait_chat_fully_ready(timeout=25.0, settle_sec=1.8)
             if not st.get("loggedIn"):
                 self._log("⏳ Chưa thấy đăng nhập Telegram — vui lòng quét mã QR trên cửa sổ Chrome Telegram (đợi tối đa 90s)...")
                 qr_deadline = time.time() + 90.0
@@ -2673,110 +2779,155 @@ class TelegramPlaywrightQueue:
                     total_n = len(self._items)
 
                 self._log(f"[{item.index + 1}/{total_n}] Bắt đầu tạo clip: {item.image_name}")
-                try:
-                    if self._bot_profile in ("nsbot_grok", "nsbot_omni"):
-                        w_out, vid_mid, w_det = self._run_one_nsbot_clip(item)
-                        if w_out == "stopped" or self._stop_flag or self._skip_flag:
-                            raise RuntimeError("Đã bỏ qua clip này")
-                        if w_out == "quota_exhausted":
-                            with self._lock:
-                                item.status = "error"
-                                item.message = f"⚠ Hết lượt: {w_det}"
-                            self.pause(f"NS BOT báo hết lượt: {w_det}")
-                            continue
-                        if w_out == "rate_limit":
-                            self._log(f"⏳ {w_det} — tự nghỉ 25s...")
-                            self._sleep_cancelable(25.0)
-                            raise RuntimeError(w_det)
-                        if w_out != "video_ready":
-                            raise RuntimeError(w_det or "NS BOT chưa trả video")
-                    else:
-                        # Bot 1: Grok Unlimited Studio 2 (8-step flow)
-                        s1_out, s1_det = self._step1_open_create_video_mode()
-                        if s1_out == "stopped" or self._stop_flag or self._skip_flag:
-                            raise RuntimeError("Đã bỏ qua clip này")
-                        if s1_out == "quota_exhausted":
-                            with self._lock:
-                                item.status = "error"
-                                item.message = f"⚠ Hết lượt: {s1_det}"
-                            self.pause(f"Bot báo hết lượt / cần gia hạn: {s1_det}")
-                            continue
-                        if s1_out == "rate_limit":
-                            with self._lock:
-                                item.message = "⏳ Bot quá tải — nghỉ 25s..."
-                            self._log(f"⏳ {s1_det} — tự nghỉ 25s...")
-                            self._sleep_cancelable(25.0)
-                            raise RuntimeError(s1_det)
+                # Immediate 1x in-place retry on transient errors (learned from ToolGrokTele_Mac!)
+                max_inline_attempts = 2
+                clip_succeeded = False
+                quota_paused = False
+                disk_paused = False
+                last_err_s = ""
+                for inline_try in range(1, max_inline_attempts + 1):
+                    if self._stop_flag or self._shutdown_flag or self._skip_flag:
+                        break
+                    try:
+                        if self._bot_profile in ("nsbot_grok", "nsbot_omni"):
+                            w_out, vid_mid, w_det = self._run_one_nsbot_clip(item)
+                            if w_out == "stopped" or self._stop_flag or self._skip_flag:
+                                raise RuntimeError("Đã bỏ qua clip này")
+                            if w_out == "quota_exhausted":
+                                with self._lock:
+                                    item.status = "error"
+                                    item.message = f"⚠ Hết lượt: {w_det}"
+                                    self._save_queue_state_locked()
+                                self.pause(f"NS BOT báo hết lượt: {w_det}")
+                                quota_paused = True
+                                break
+                            if w_out == "rate_limit":
+                                self._log(f"⏳ {w_det} — tự nghỉ 25s...")
+                                self._sleep_cancelable(25.0)
+                                raise RuntimeError(w_det)
+                            if w_out != "video_ready":
+                                raise RuntimeError(w_det or "NS BOT chưa trả video")
+                        else:
+                            # Bot 1: Grok Unlimited Studio 2 (8-step flow)
+                            s1_out, s1_det = self._step1_open_create_video_mode()
+                            if s1_out == "stopped" or self._stop_flag or self._skip_flag:
+                                raise RuntimeError("Đã bỏ qua clip này")
+                            if s1_out == "quota_exhausted":
+                                with self._lock:
+                                    item.status = "error"
+                                    item.message = f"⚠ Hết lượt: {s1_det}"
+                                    self._save_queue_state_locked()
+                                self.pause(f"Bot báo hết lượt / cần gia hạn: {s1_det}")
+                                quota_paused = True
+                                break
+                            if s1_out == "rate_limit":
+                                with self._lock:
+                                    item.message = "⏳ Bot quá tải — nghỉ 25s..."
+                                self._log(f"⏳ {s1_det} — tự nghỉ 25s...")
+                                self._sleep_cancelable(25.0)
+                                raise RuntimeError(s1_det)
 
-                        before_upload_mid = self._max_mid()
+                            before_upload_mid = self._max_mid()
+                            with self._lock:
+                                item.message = "📎 Đang gửi ảnh & prompt..."
+                            self._step2_3_upload_photo_and_prompt(item.image_path, item.prompt)
+
+                            with self._lock:
+                                item.message = "⚙ Chọn thông số & bấm Tạo Video..."
+                            outcome, detail, trigger_mid = self._step4_select_settings_and_confirm(
+                                before_upload_mid, item.prompt
+                            )
+                            if outcome == "stopped" or self._stop_flag or self._skip_flag:
+                                raise RuntimeError("Đã bỏ qua clip này")
+                            if outcome == "quota_exhausted":
+                                with self._lock:
+                                    item.status = "error"
+                                    item.message = f"⚠ Hết lượt: {detail}"
+                                    self._save_queue_state_locked()
+                                self.pause(f"Bot báo hết lượt / cần gia hạn: {detail}")
+                                quota_paused = True
+                                break
+                            if outcome == "rate_limit":
+                                self._log(f"⏳ {detail} — tự nghỉ 25s...")
+                                self._sleep_cancelable(25.0)
+                                raise RuntimeError(detail)
+                            if outcome == "failed":
+                                raise RuntimeError(detail or "Không bấm được bảng thông số")
+
+                            w_out, vid_mid, w_det = self._step5_6_wait_for_video_completion(item, trigger_mid)
+                            if w_out == "stopped" or self._stop_flag or self._skip_flag:
+                                raise RuntimeError("Đã bỏ qua clip này")
+                            if w_out == "quota_exhausted":
+                                with self._lock:
+                                    item.status = "error"
+                                    item.message = f"⚠ Hết lượt: {w_det}"
+                                    self._save_queue_state_locked()
+                                self.pause(f"Bot báo hết lượt / cần gia hạn: {w_det}")
+                                quota_paused = True
+                                break
+                            if w_out == "rate_limit":
+                                self._log(f"⏳ {w_det} — tự nghỉ 25s...")
+                                self._sleep_cancelable(25.0)
+                                raise RuntimeError(w_det)
+                            if w_out != "video_ready":
+                                raise RuntimeError(w_det or "Chưa nhận được video từ Bot")
+
+                        # Step 7: Download directly to output_path (re-check disk space before download)
+                        free_dl_mb = _free_disk_mb(self._output_dir)
+                        if 0.0 <= free_dl_mb < 350.0:
+                            with self._lock:
+                                item.status = "pending"
+                                item.message = f"⚠ Tạm dừng — ổ cứng chỉ còn {int(free_dl_mb)} MB"
+                                self._save_queue_state_locked()
+                            self.pause(
+                                f"Ổ cứng gần đầy (chỉ còn {int(free_dl_mb)} MB)! "
+                                f"Hãy dọn bớt dung lượng rồi bấm Tiếp tục."
+                            )
+                            disk_paused = True
+                            break
                         with self._lock:
-                            item.message = "📎 Đang gửi ảnh & prompt..."
-                        self._step2_3_upload_photo_and_prompt(item.image_path, item.prompt)
-
+                            item.message = "💾 Đang tải MP4 về máy..."
+                        saved = self._step7_download_video(vid_mid, Path(item.output_path))
+                        elapsed = round(time.time() - t_start, 1)
+                        size_mb = round(saved.stat().st_size / (1024 * 1024), 2)
                         with self._lock:
-                            item.message = "⚙ Chọn thông số & bấm Tạo Video..."
-                        outcome, detail, trigger_mid = self._step4_select_settings_and_confirm(
-                            before_upload_mid, item.prompt
-                        )
-                        if outcome == "stopped" or self._stop_flag or self._skip_flag:
-                            raise RuntimeError("Đã bỏ qua clip này")
-                        if outcome == "quota_exhausted":
+                            item.status = "done"
+                            item.elapsed_sec = elapsed
+                            item.size_mb = size_mb
+                            item.message = f"Xong ({size_mb} MB • {elapsed}s)"
+                            self._save_queue_state_locked()
+                        self._log(f"✓ Đã lưu {saved.name} ({size_mb} MB • {elapsed}s)")
+                        self._consecutive_fails = 0
+                        clip_succeeded = True
+                        break
+                    except Exception as exc:
+                        err_s = str(exc)
+                        low_err = err_s.lower()
+                        if "download.save_as: canceled" in low_err or "no space left" in low_err or "enospc" in low_err:
+                            err_s = "Ổ cứng đầy nên Chrome hủy tải video (hãy dọn trống 3-5 GB rồi tạo lại)"
+                        last_err_s = err_s
+                        self._log(f"[!] #{item.index + 1} ({item.image_name}) lần {inline_try}/{max_inline_attempts}: {err_s}")
+                        if (
+                            inline_try < max_inline_attempts
+                            and not self._stop_flag
+                            and not self._shutdown_flag
+                            and not self._skip_flag
+                            and "ổ cứng đầy" not in err_s.lower()
+                            and "không thấy file ảnh" not in err_s.lower()
+                        ):
                             with self._lock:
-                                item.status = "error"
-                                item.message = f"⚠ Hết lượt: {detail}"
-                            self.pause(f"Bot báo hết lượt / cần gia hạn: {detail}")
+                                item.message = "↻ Gặp lỗi nhẹ — đang /cancel thử lại ngay..."
+                            self._log("  ↻ Tự đóng hộp thoại, gửi /cancel và nghỉ 4.5s thử lại ngay...")
+                            self._dismiss_stale_overlays()
+                            self._send_chat_text("/cancel")
+                            self._sleep_cancelable(4.5)
                             continue
-                        if outcome == "rate_limit":
-                            self._log(f"⏳ {detail} — tự nghỉ 25s...")
-                            self._sleep_cancelable(25.0)
-                            raise RuntimeError(detail)
-                        if outcome == "failed":
-                            raise RuntimeError(detail or "Không bấm được bảng thông số")
+                        break
 
-                        w_out, vid_mid, w_det = self._step5_6_wait_for_video_completion(item, trigger_mid)
-                        if w_out == "stopped" or self._stop_flag or self._skip_flag:
-                            raise RuntimeError("Đã bỏ qua clip này")
-                        if w_out == "quota_exhausted":
-                            with self._lock:
-                                item.status = "error"
-                                item.message = f"⚠ Hết lượt: {w_det}"
-                            self.pause(f"Bot báo hết lượt / cần gia hạn: {w_det}")
-                            continue
-                        if w_out == "rate_limit":
-                            self._log(f"⏳ {w_det} — tự nghỉ 25s...")
-                            self._sleep_cancelable(25.0)
-                            raise RuntimeError(w_det)
-                        if w_out != "video_ready":
-                            raise RuntimeError(w_det or "Chưa nhận được video từ Bot")
+                if quota_paused or disk_paused:
+                    continue
 
-                    # Step 7: Download directly to output_path (re-check disk space before download)
-                    free_dl_mb = _free_disk_mb(self._output_dir)
-                    if 0.0 <= free_dl_mb < 350.0:
-                        with self._lock:
-                            item.status = "pending"
-                            item.message = f"⚠ Tạm dừng — ổ cứng chỉ còn {int(free_dl_mb)} MB"
-                        self.pause(
-                            f"Ổ cứng gần đầy (chỉ còn {int(free_dl_mb)} MB)! "
-                            f"Hãy dọn bớt dung lượng rồi bấm Tiếp tục."
-                        )
-                        continue
-                    with self._lock:
-                        item.message = "💾 Đang tải MP4 về máy..."
-                    saved = self._step7_download_video(vid_mid, Path(item.output_path))
-                    elapsed = round(time.time() - t_start, 1)
-                    size_mb = round(saved.stat().st_size / (1024 * 1024), 2)
-                    with self._lock:
-                        item.status = "done"
-                        item.elapsed_sec = elapsed
-                        item.size_mb = size_mb
-                        item.message = f"Xong ({size_mb} MB • {elapsed}s)"
-                    self._log(f"✓ Đã lưu {saved.name} ({size_mb} MB • {elapsed}s)")
-                    self._consecutive_fails = 0
-                except Exception as exc:
-                    err_s = str(exc)
-                    low_err = err_s.lower()
-                    if "download.save_as: canceled" in low_err or "no space left" in low_err or "enospc" in low_err:
-                        err_s = "Ổ cứng đầy nên Chrome hủy tải video (hãy dọn trống 3-5 GB rồi tạo lại)"
+                if not clip_succeeded:
                     elapsed = round(time.time() - t_start, 1)
                     skipped_by_user = self._skip_flag
                     with self._lock:
@@ -2786,10 +2937,9 @@ class TelegramPlaywrightQueue:
                             item.retries = 2  # Don't auto-retry explicitly skipped item
                             item.message = "⏭ Đã bỏ qua"
                         else:
-                            item.message = f"Lỗi: {err_s[:80]}"
-                    self._log(f"[!] #{item.index + 1} ({item.image_name}): {err_s}")
+                            item.message = f"Lỗi: {last_err_s[:80]}"
+                        self._save_queue_state_locked()
                     if not self._stop_flag and not self._shutdown_flag:
-                        # Reset Bot state cleanly with /cancel!
                         self._dismiss_stale_overlays()
                         self._send_chat_text("/cancel")
                         self._sleep_cancelable(3.5)
@@ -2799,10 +2949,10 @@ class TelegramPlaywrightQueue:
                                 self._log("↻ Lỗi 2 clip liên tiếp → tự tải lại Telegram Web K để hồi phục kết nối...")
                                 try:
                                     self._page.reload(wait_until="domcontentloaded", timeout=35000)
-                                    self._wait_chat_fully_ready(timeout=25.0, settle_sec=1.6)
+                                    self._wait_chat_fully_ready(timeout=28.0, settle_sec=1.8)
                                     self._ensure_correct_bot_chat()
                                     self._send_chat_text("/cancel")
-                                    self._sleep_cancelable(3.0)
+                                    self._sleep_cancelable(3.5)
                                 except Exception:
                                     pass
                             elif self._consecutive_fails >= 4:

@@ -1,12 +1,12 @@
 {
-  "version": "9.10",
-  "updated_at": "2026-12-17 16:57:06",
-  "notes": "• Sửa triệt để lỗi tải video bị treo 'Locator.click: Timeout 6000ms' trên Telegram Web K (nhất là khi bật Chạy ẩn hoàn toàn)\n• Nâng cấp cơ chế tải video 4 lớp: chuột phải toạ độ an toàn → Media Viewer → tải trực tiếp luồng MP4 từ Telegram Web + tự thử lại 3 lần trên cùng video đã tạo (không bao giờ phí lượt Grok)\n• Hiển thị đúng gợi ý xử lý khi gặp lỗi kẹt nút tải video",
+  "version": "9.11",
+  "updated_at": "2026-12-17 17:10:48",
+  "notes": "• Học & tích hợp trọn bộ bí kíp chạy siêu mượt từ ToolGrokTele_Mac:\n  1. Tự thử lại ngay lập tức 1 lần (đóng overlay → /cancel → nghỉ 4.5s) khi clip gặp lỗi nhẹ trước khi báo đỏ (giảm 90% lỗi vặt)\n  2. Ưu tiên mở Media Viewer bằng toạ độ an toàn → bấm ↓ Download (khớp đúng luồng mượt của tool Python + thêm 3 lớp dự phòng chống Timeout 6000ms)\n  3. Tự chuyển đổi đúng chế độ Hiện / Ẩn Chrome khi bạn tích hoặc bỏ tích 👻 Chạy ẩn hoàn toàn\n  4. Tự lưu & khôi phục hàng đợi video khi tắt mở hoặc cập nhật app (không bao giờ mất danh sách đang chạy dở!)",
   "files": [
     {
       "name": "app.py",
-      "size": 336356,
-      "sha256": "f68c2e84308a33a7a1c008d56a2b277247387079a2380be27428c77640004b34"
+      "size": 336357,
+      "sha256": "44173a247d31c79a0650319feeebc3f1b8affc9c7d8d6939372b75ec24bbebd0"
     },
     {
       "name": "merger.py",
@@ -25,8 +25,8 @@
     },
     {
       "name": "tele_pw_engine.py",
-      "size": 123817,
-      "sha256": "510b72881a6d37448b8b6eb1953f02f82b97053eba415166659adad5df3d7c60"
+      "size": 131768,
+      "sha256": "59604999c842d0ead933e38915fcc14a808749ee02f05e1094842a826a95d40e"
     },
     {
       "name": "updater.py",

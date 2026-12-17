@@ -1,5 +1,5 @@
 # GhepClip Auto-Updates
 
-Latest version: **v9.10**
+Latest version: **v9.11**
 
 This repository hosts lightweight Python source updates (~100 KB) for the GhepClip Mac & Windows desktop apps.
