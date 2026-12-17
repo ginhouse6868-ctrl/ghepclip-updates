@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.8"
+APP_VERSION = "9.9"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -2862,7 +2862,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.8</span>
+      <span class="sv-ver" id="appVerBadge">v9.9</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3165,10 +3165,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
                   <input id="cgptAutoRetryEnd" type="checkbox" checked />
                   ↻ Tự tạo lại ảnh lỗi sau khi xong hết
                 </label>
-                <label class="check" style="font-size:11.5px; margin:0;">
-                  <input id="cgptSkipExisting" type="checkbox" checked />
-                  Bỏ qua ảnh có sẵn
-                </label>
               </div>
               <div class="row" style="gap:4px;">
                 <button class="small soft-matcha" style="padding:3px 7px; font-size:11px;" onclick="saveCurrentCgptPromptPreset()">⭐ Lưu mẫu</button>
@@ -3190,7 +3186,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <button id="cgptRetryFailedBtn" class="small sv-btn-warn hidden" onclick="retryCgptFailed()" title="Chạy lại toàn bộ các tấm ảnh bị lỗi trên đoạn chat mới">↻ Chạy lại lỗi (0)</button>
           <button id="cgptOpenOutBtn" class="small soft-matcha hidden" onclick="openCgptOutputFolder()">📂 Mở thư mục ảnh</button>
           <button id="cgptClearDoneBtn" class="small sv-btn-clean hidden" onclick="clearCgptDoneRows()" title="Ẩn các dòng đã làm xong khỏi bảng (giữ nguyên file đã lưu)">🧹 Xoá đã xong</button>
-          <button id="cgptTrashOldBtn" class="small danger hidden" onclick="trashCgptOldSources()" title="Chuyển ảnh GỐC đã tạo xong vào Thùng rác (giữ nguyên ảnh 4K kết quả)">🗑️ Xoá ảnh gốc cũ</button>
           <button id="cgptClearOldBtn" class="small danger" onclick="clearCgptAllOld()" title="Xoá toàn bộ hàng đợi khỏi bảng (không xoá file trên máy)">🗑️ Xoá hết</button>
         </div>
         <div class="sv-action-right">
@@ -3334,10 +3329,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
                   <input id="teleAutoRetryEnd" type="checkbox" checked />
                   ↻ Tự tạo lại video lỗi sau khi xong hết
                 </label>
-                <label class="check" style="font-size:12.5px; margin:0;" title="Bỏ tích (mặc định) để tạo thêm clip _2, _3 cho CÙNG 1 tấm ảnh mà không bị báo Đã có sẵn!">
-                  <input id="teleSkipExisting" type="checkbox" />
-                  Bỏ qua nếu đã có (bỏ tích để tạo nhiều clip cho 1 ảnh)
-                </label>
               </div>
               <div class="row" style="gap:4px;">
                 <button class="small soft-matcha" style="padding:3px 7px; font-size:11px;" onclick="saveCurrentTelePromptPreset()">⭐ Lưu mẫu</button>
@@ -3366,7 +3357,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <button id="teleSendToMergeBtn" class="small soft-matcha hidden" onclick="sendTeleOutToMerge()" title="Mở thẳng thư mục video vừa tải sang tab Ghép Clip">🎬 Sang Ghép Clip</button>
           <button id="teleOpenOutBtn" class="small hidden" onclick="openTeleOutputFolder()">📂 Mở thư mục</button>
           <button id="teleClearDoneBtn" class="small sv-btn-clean hidden" onclick="clearTeleDoneRows()" title="Ẩn các dòng đã tải xong khỏi bảng (giữ nguyên file .mp4)">🧹 Xoá đã xong</button>
-          <button id="teleTrashOldBtn" class="small danger hidden" onclick="trashTeleOldSources()" title="Chuyển ảnh GỐC đã tạo xong vào Thùng rác (giữ nguyên video .mp4)">🗑️ Xoá ảnh gốc cũ</button>
           <button id="teleClearOldBtn" class="small danger" onclick="clearTeleAllOld()" title="Xoá toàn bộ hàng đợi khỏi bảng">🗑️ Xoá hết</button>
         </div>
         <div class="sv-action-right">
@@ -6190,7 +6180,7 @@ async function startCgptBatch() {
       output_dir: outDir,
       delay_sec: Number(document.getElementById("cgptDelaySec").value || 10),
       new_chat_every: Number(document.getElementById("cgptNewChatEvery").value || 8),
-      skip_existing: document.getElementById("cgptSkipExisting").checked,
+      skip_existing: false,
       auto_retry_end: autoRetryEl ? Boolean(autoRetryEl.checked) : true,
     });
     startCgptStatusPolling();
@@ -6366,7 +6356,6 @@ async function pollCgptStatus() {
     const livePromptBtn = document.getElementById("cgptApplyPromptLiveBtn");
     const retryBtn = document.getElementById("cgptRetryFailedBtn");
     const clearDoneBtn = document.getElementById("cgptClearDoneBtn");
-    const trashOldBtn = document.getElementById("cgptTrashOldBtn");
 
     cgptLastSucceeded = Number(s.succeeded || 0) + Number(s.skipped || 0);
     if (cntPill) {
@@ -6397,7 +6386,6 @@ async function pollCgptStatus() {
       if (cancelBtn) cancelBtn.classList.remove("hidden");
       if (openBtn) openBtn.classList.toggle("hidden", !cgptLastOutDir);
       if (clearDoneBtn) clearDoneBtn.classList.add("hidden");
-      if (trashOldBtn) trashOldBtn.classList.add("hidden");
       if (pBanner) {
         if (s.paused && s.pause_reason) { pBanner.innerHTML = `⏸ <b>${escapeHtml(s.pause_reason)}</b>${_renderErrorFixTip(s.pause_reason)}`; pBanner.classList.remove("hidden"); }
         else pBanner.classList.add("hidden");
@@ -6420,10 +6408,6 @@ async function pollCgptStatus() {
       if (pBanner) pBanner.classList.add("hidden");
       if (openBtn) openBtn.classList.toggle("hidden", !cgptLastOutDir);
       if (clearDoneBtn) clearDoneBtn.classList.toggle("hidden", cgptLastSucceeded <= 0);
-      if (trashOldBtn) {
-        trashOldBtn.classList.toggle("hidden", cgptLastSucceeded <= 0);
-        if (cgptLastSucceeded > 0) trashOldBtn.textContent = `🗑️ Xoá ${cgptLastSucceeded} ảnh gốc cũ`;
-      }
       if (title) title.textContent = s.cancelled
         ? `⏹ Đã dừng (${s.succeeded}/${s.total})`
         : `🔔 Hoàn tất ${s.succeeded}/${s.total}` + (s.failed ? ` (${s.failed} lỗi)` : "");
@@ -6497,7 +6481,7 @@ function _resetCgptUiToEmpty() {
   const ps = document.getElementById("cgptProgSub"); if (ps) ps.textContent = "";
   const lb = document.getElementById("cgptLogBox");
   if (lb) lb.textContent = "Nhật ký tạo ảnh từng bước trên ChatGPT Plus sẽ hiện trực tiếp tại đây...";
-  ["cgptRetryFailedBtn", "cgptClearDoneBtn", "cgptTrashOldBtn", "cgptOpenOutBtn"].forEach(id => {
+  ["cgptRetryFailedBtn", "cgptClearDoneBtn", "cgptOpenOutBtn"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.classList.add("hidden");
   });
@@ -7159,7 +7143,7 @@ async function startTeleBatch() {
       output_dir: outDir,
       delay_sec: Number(document.getElementById("teleDelaySec").value || 4),
       timeout_sec: Number(document.getElementById("teleTimeoutSec").value || 300),
-      skip_existing: document.getElementById("teleSkipExisting").checked,
+      skip_existing: false,
       auto_retry_end: autoRetryEl ? Boolean(autoRetryEl.checked) : true,
       aspect_ratio: arEl ? arEl.value : "9:16",
       duration: durEl ? durEl.value : "10s",
@@ -7276,7 +7260,6 @@ async function pollTeleStatus() {
     const liveBtn = document.getElementById("teleApplyPromptLiveBtn");
     const retryBtn = document.getElementById("teleRetryFailedBtn");
     const clearDoneBtn = document.getElementById("teleClearDoneBtn");
-    const trashBtn = document.getElementById("teleTrashOldBtn");
     const mergeBtn = document.getElementById("teleSendToMergeBtn");
 
     if (cntPill) {
@@ -7308,7 +7291,6 @@ async function pollTeleStatus() {
       if (ob) ob.classList.toggle("hidden", !teleLastOutDir);
       if (mergeBtn) mergeBtn.classList.add("hidden");
       if (clearDoneBtn) clearDoneBtn.classList.add("hidden");
-      if (trashBtn) trashBtn.classList.add("hidden");
       if (ban) {
         if (s.paused && s.pause_reason) { ban.innerHTML = `⏸ <b>${escapeHtml(s.pause_reason)}</b>${_renderErrorFixTip(s.pause_reason)}`; ban.classList.remove("hidden"); }
         else ban.classList.add("hidden");
@@ -7329,10 +7311,6 @@ async function pollTeleStatus() {
       if (ob) ob.classList.toggle("hidden", !teleLastOutDir);
       if (mergeBtn) mergeBtn.classList.toggle("hidden", !teleLastOutDir || teleLastSucceeded <= 0);
       if (clearDoneBtn) clearDoneBtn.classList.toggle("hidden", teleLastSucceeded <= 0);
-      if (trashBtn) {
-        trashBtn.classList.toggle("hidden", teleLastSucceeded <= 0);
-        if (teleLastSucceeded > 0) trashBtn.textContent = `🗑️ Xoá ${teleLastSucceeded} ảnh gốc cũ`;
-      }
       document.getElementById("teleProgTitle").textContent = s.cancelled
         ? `⏹ Đã dừng (${s.succeeded}/${s.total})`
         : `🔔 Hoàn tất ${s.succeeded}/${s.total}` + (s.failed ? ` (${s.failed} lỗi)` : "");
@@ -7393,7 +7371,7 @@ function _resetTeleUiToEmpty() {
   const ps = document.getElementById("teleProgSub"); if (ps) ps.textContent = "";
   const lb = document.getElementById("teleLogBox");
   if (lb) lb.textContent = "Nhật ký chạy từng bước trên Telegram Web sẽ hiện trực tiếp tại đây...";
-  ["teleRetryFailedBtn", "teleClearDoneBtn", "teleTrashOldBtn", "teleOpenOutBtn", "teleSendToMergeBtn"].forEach(id => {
+  ["teleRetryFailedBtn", "teleClearDoneBtn", "teleOpenOutBtn", "teleSendToMergeBtn"].forEach(id => {
     const el = document.getElementById(id); if (el) el.classList.add("hidden");
   });
 }
@@ -7890,7 +7868,7 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                     output_dir=str(body.get("output_dir") or ""),
                     delay_sec=int(body.get("delay_sec", 10)),
                     new_chat_every=int(body.get("new_chat_every", 8)),
-                    skip_existing=bool(body.get("skip_existing", True)),
+                    skip_existing=bool(body.get("skip_existing", False)),
                     auto_retry_end=bool(body.get("auto_retry_end", True)),
                 )
                 self._send_json(snap)

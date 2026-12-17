@@ -42,7 +42,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.8"
+APP_VERSION = "9.9"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -1140,7 +1140,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.8</span>
+      <span class="sv-ver" id="appVerBadge">v9.9</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -1399,7 +1399,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
                   <input id="cgptAutoRetryEnd" type="checkbox" checked />
                   ↻ Tự tạo lại ảnh lỗi sau khi xong hết
                 </label>
-                <label class="check" style="font-size:11.5px; margin:0;"><input id="cgptSkipExisting" type="checkbox" checked /> Bỏ qua ảnh có sẵn</label>
               </div>
               <div class="row" style="gap:4px;">
                 <button class="small soft-matcha" style="padding:3px 7px; font-size:11px;" onclick="saveCurrentCgptPromptPreset()">⭐ Lưu mẫu</button>
@@ -1420,7 +1419,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <button id="cgptRetryFailedBtn" class="small sv-btn-warn hidden" onclick="retryCgptFailed()">↻ Chạy lại lỗi (0)</button>
           <button id="cgptOpenOutBtn" class="small soft-matcha hidden" onclick="openCgptOutputFolder()">📂 Mở thư mục ảnh</button>
           <button id="cgptClearDoneBtn" class="small sv-btn-clean hidden" onclick="clearCgptDoneRows()">🧹 Xoá đã xong</button>
-          <button id="cgptTrashOldBtn" class="small danger hidden" onclick="trashCgptOldSources()">🗑️ Xoá ảnh gốc cũ</button>
           <button id="cgptClearOldBtn" class="small danger" onclick="clearCgptAllOld()">🗑️ Xoá hết</button>
         </div>
         <div class="sv-action-right">
@@ -1527,7 +1525,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
                   <input id="teleAutoRetryEnd" type="checkbox" checked />
                   ↻ Tự tạo lại video lỗi sau khi xong hết
                 </label>
-                <label class="check" style="font-size:12.5px; margin:0;" title="Bỏ tích (mặc định) để tạo thêm clip _2, _3 cho CÙNG 1 tấm ảnh mà không bị báo Đã có sẵn!"><input id="teleSkipExisting" type="checkbox" /> Bỏ qua nếu đã có (bỏ tích để tạo nhiều clip cho 1 ảnh)</label>
               </div>
               <div class="row" style="gap:4px;">
                 <button class="small soft-matcha" style="padding:3px 7px; font-size:11px;" onclick="saveCurrentTelePromptPreset()">⭐ Lưu mẫu</button>
@@ -1551,7 +1548,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <button id="teleSendToMergeBtn" class="small soft-matcha hidden" onclick="sendTeleOutToMerge()">🎬 Sang Ghép Clip</button>
           <button id="teleOpenOutBtn" class="small hidden" onclick="openTeleOutputFolder()">📂 Mở thư mục</button>
           <button id="teleClearDoneBtn" class="small sv-btn-clean hidden" onclick="clearTeleDoneRows()">🧹 Xoá đã xong</button>
-          <button id="teleTrashOldBtn" class="small danger hidden" onclick="trashTeleOldSources()">🗑️ Xoá ảnh gốc cũ</button>
           <button id="teleClearOldBtn" class="small danger" onclick="clearTeleAllOld()">🗑️ Xoá hết</button>
         </div>
         <div class="sv-action-right">
@@ -3084,7 +3080,7 @@ async function startCgptBatch() {
   try {
     cgptTableKey = "";
     const ar = document.getElementById("cgptAutoRetryEnd");
-    await api("/api/cgpt/start", { images: cgptImages.map(im => ({ path: im.path, name: im.name, prompt: (im.prompt || "").trim() || prompt, batch_no: im.batch_no || 0 })), prompt, output_dir: outDir, delay_sec: Number(document.getElementById("cgptDelaySec").value || 10), new_chat_every: Number(document.getElementById("cgptNewChatEvery").value || 8), skip_existing: document.getElementById("cgptSkipExisting").checked, auto_retry_end: ar ? Boolean(ar.checked) : true });
+    await api("/api/cgpt/start", { images: cgptImages.map(im => ({ path: im.path, name: im.name, prompt: (im.prompt || "").trim() || prompt, batch_no: im.batch_no || 0 })), prompt, output_dir: outDir, delay_sec: Number(document.getElementById("cgptDelaySec").value || 10), new_chat_every: Number(document.getElementById("cgptNewChatEvery").value || 8), skip_existing: false, auto_retry_end: ar ? Boolean(ar.checked) : true });
     startCgptStatusPolling();
   } catch (e) { alert(e.message); }
 }
@@ -3153,7 +3149,7 @@ async function pollCgptStatus() {
     if (!s.total) { cgptHasServerSession = false; return; }
     cgptHasServerSession = true; cgptLastOutDir = s.output_dir || cgptLastOutDir; cgptLastPaused = Boolean(s.paused);
     const pf = document.getElementById("cgptProgFill"); if (pf) pf.style.width = `${s.overall_progress || 0}%`;
-    const cntPill = document.getElementById("cgptImgCount"), pb = document.getElementById("cgptPauseBtn"), sb = document.getElementById("cgptSkipBtn"), ob = document.getElementById("cgptOpenOutBtn"), cb = document.getElementById("cgptCancelBtn"), ban = document.getElementById("cgptPauseBanner"), liveBtn = document.getElementById("cgptApplyPromptLiveBtn"), retryBtn = document.getElementById("cgptRetryFailedBtn"), clearDoneBtn = document.getElementById("cgptClearDoneBtn"), trashOldBtn = document.getElementById("cgptTrashOldBtn");
+    const cntPill = document.getElementById("cgptImgCount"), pb = document.getElementById("cgptPauseBtn"), sb = document.getElementById("cgptSkipBtn"), ob = document.getElementById("cgptOpenOutBtn"), cb = document.getElementById("cgptCancelBtn"), ban = document.getElementById("cgptPauseBanner"), liveBtn = document.getElementById("cgptApplyPromptLiveBtn"), retryBtn = document.getElementById("cgptRetryFailedBtn"), clearDoneBtn = document.getElementById("cgptClearDoneBtn");
     cgptLastSucceeded = Number(s.succeeded || 0) + Number(s.skipped || 0);
     if (cntPill) { cntPill.textContent = `${s.succeeded}/${s.total} xong` + (s.failed ? ` • ${s.failed} lỗi` : ""); cntPill.className = s.failed ? "pill warn" : "pill ok"; }
     if (liveBtn) liveBtn.classList.toggle("hidden", !s.running);
@@ -3166,14 +3162,13 @@ async function pollCgptStatus() {
       document.getElementById("cgptProgSub").textContent = `${s.elapsed_sec}s`;
       if (pb) { pb.classList.remove("hidden"); pb.textContent = s.paused ? "▶ Tiếp tục" : "⏸ Tạm dừng"; }
       if (sb) sb.classList.remove("hidden"); if (cb) cb.classList.remove("hidden"); if (ob) ob.classList.toggle("hidden", !cgptLastOutDir);
-      if (clearDoneBtn) clearDoneBtn.classList.add("hidden"); if (trashOldBtn) trashOldBtn.classList.add("hidden");
+      if (clearDoneBtn) clearDoneBtn.classList.add("hidden");
       if (ban) { if (s.paused && s.pause_reason) { ban.innerHTML = `⏸ <b>${escapeHtml(s.pause_reason)}</b>${_renderErrorFixTip(s.pause_reason)}`; ban.classList.remove("hidden"); } else ban.classList.add("hidden"); }
     } else {
       if (cgptWasRunning && !s.cancelled) { cgptWasRunning = false; playCompletionChime(); } else { cgptWasRunning = false; }
       if (cgptStartBtn) { cgptStartBtn.classList.remove("btn-running-red"); cgptStartBtn.disabled = false; cgptStartBtn.textContent = cgptImages.length ? `▶ Tạo ${cgptImages.length} ảnh 4K` : "▶ Bắt đầu tạo ảnh"; }
       if (pb) pb.classList.add("hidden"); if (sb) sb.classList.add("hidden"); if (cb) cb.classList.add("hidden"); if (ban) ban.classList.add("hidden"); if (ob) ob.classList.toggle("hidden", !cgptLastOutDir);
       if (clearDoneBtn) clearDoneBtn.classList.toggle("hidden", cgptLastSucceeded <= 0);
-      if (trashOldBtn) { trashOldBtn.classList.toggle("hidden", cgptLastSucceeded <= 0); if (cgptLastSucceeded > 0) trashOldBtn.textContent = `🗑️ Xoá ${cgptLastSucceeded} ảnh gốc cũ`; }
       document.getElementById("cgptProgTitle").textContent = s.cancelled ? `⏹ Đã dừng (${s.succeeded}/${s.total})` : `🔔 Hoàn tất ${s.succeeded}/${s.total}` + (s.failed ? ` (${s.failed} lỗi)` : "");
       document.getElementById("cgptProgSub").textContent = `${s.elapsed_sec}s`;
     }
@@ -3197,7 +3192,7 @@ function _resetCgptUiToEmpty() {
   const pt = document.getElementById("cgptProgTitle"); if (pt) pt.textContent = "Sẵn sàng";
   const ps = document.getElementById("cgptProgSub"); if (ps) ps.textContent = "";
   const lb = document.getElementById("cgptLogBox"); if (lb) lb.textContent = "Nhật ký tạo ảnh từng bước trên ChatGPT Plus sẽ hiện trực tiếp tại đây...";
-  ["cgptRetryFailedBtn", "cgptClearDoneBtn", "cgptTrashOldBtn", "cgptOpenOutBtn"].forEach(id => { const el = document.getElementById(id); if (el) el.classList.add("hidden"); });
+  ["cgptRetryFailedBtn", "cgptClearDoneBtn", "cgptOpenOutBtn"].forEach(id => { const el = document.getElementById(id); if (el) el.classList.add("hidden"); });
 }
 async function clearCgptAllOld() { try { if (cgptHasServerSession) await api("/api/cgpt/clear", {}); _resetCgptUiToEmpty(); } catch (e) { alert(e.message); } }
 async function trashCgptOldSources() {
@@ -3478,7 +3473,7 @@ async function startTeleBatch() {
         rotIdx++;
       }
     }
-    await api("/api/tele_web/start", { images: expandedImages, prompt: promptText, output_dir: outDir, delay_sec: Number(document.getElementById("teleDelaySec").value || 4), timeout_sec: Number(document.getElementById("teleTimeoutSec").value || 300), skip_existing: document.getElementById("teleSkipExisting").checked, auto_retry_end: ar ? Boolean(ar.checked) : true, aspect_ratio: arEl ? arEl.value : "9:16", duration: durEl ? durEl.value : "10s", quality: qualEl ? qualEl.value : "1080p", bot_profile: bpEl ? bpEl.value : "grok_studio", headless: hideEl ? Boolean(hideEl.checked) : false });
+    await api("/api/tele_web/start", { images: expandedImages, prompt: promptText, output_dir: outDir, delay_sec: Number(document.getElementById("teleDelaySec").value || 4), timeout_sec: Number(document.getElementById("teleTimeoutSec").value || 300), skip_existing: false, auto_retry_end: ar ? Boolean(ar.checked) : true, aspect_ratio: arEl ? arEl.value : "9:16", duration: durEl ? durEl.value : "10s", quality: qualEl ? qualEl.value : "1080p", bot_profile: bpEl ? bpEl.value : "grok_studio", headless: hideEl ? Boolean(hideEl.checked) : false });
     startTeleStatusPolling();
   } catch (e) { alert(e.message); }
 }
@@ -3518,7 +3513,7 @@ async function pollTeleStatus() {
     if (!s.total) { teleHasServerSession = false; return; }
     teleHasServerSession = true; teleLastOutDir = s.output_dir || teleLastOutDir; teleLastPaused = Boolean(s.paused); teleLastSucceeded = Number(s.succeeded || 0) + Number(s.skipped || 0);
     const pf = document.getElementById("teleProgFill"); if (pf) pf.style.width = `${s.overall_progress || 0}%`;
-    const cntPill = document.getElementById("teleImgCount"), pb = document.getElementById("telePauseBtn"), sb = document.getElementById("teleSkipBtn"), ob = document.getElementById("teleOpenOutBtn"), cb = document.getElementById("teleCancelBtn"), ban = document.getElementById("telePauseBanner"), liveBtn = document.getElementById("teleApplyPromptLiveBtn"), retryBtn = document.getElementById("teleRetryFailedBtn"), clearDoneBtn = document.getElementById("teleClearDoneBtn"), trashBtn = document.getElementById("teleTrashOldBtn"), mergeBtn = document.getElementById("teleSendToMergeBtn");
+    const cntPill = document.getElementById("teleImgCount"), pb = document.getElementById("telePauseBtn"), sb = document.getElementById("teleSkipBtn"), ob = document.getElementById("teleOpenOutBtn"), cb = document.getElementById("teleCancelBtn"), ban = document.getElementById("telePauseBanner"), liveBtn = document.getElementById("teleApplyPromptLiveBtn"), retryBtn = document.getElementById("teleRetryFailedBtn"), clearDoneBtn = document.getElementById("teleClearDoneBtn"), mergeBtn = document.getElementById("teleSendToMergeBtn");
     if (cntPill) { cntPill.textContent = `${s.succeeded}/${s.total} xong` + (s.failed ? ` • ${s.failed} lỗi` : ""); cntPill.className = s.failed ? "pill warn" : "pill ok"; }
     if (liveBtn) liveBtn.classList.toggle("hidden", !s.running);
     if (retryBtn) { const sr = (s.failed > 0 && (!s.running || s.paused)); retryBtn.classList.toggle("hidden", !sr); if (s.failed > 0) retryBtn.textContent = `↻ Chạy lại lỗi (${s.failed})`; }
@@ -3530,7 +3525,7 @@ async function pollTeleStatus() {
       document.getElementById("teleProgSub").textContent = `${s.elapsed_sec}s`;
       if (pb) { pb.classList.remove("hidden"); pb.textContent = s.paused ? "▶ Tiếp tục" : "⏸ Tạm dừng"; }
       if (sb) sb.classList.remove("hidden"); if (cb) cb.classList.remove("hidden"); if (ob) ob.classList.toggle("hidden", !teleLastOutDir);
-      if (mergeBtn) mergeBtn.classList.add("hidden"); if (clearDoneBtn) clearDoneBtn.classList.add("hidden"); if (trashBtn) trashBtn.classList.add("hidden");
+      if (mergeBtn) mergeBtn.classList.add("hidden"); if (clearDoneBtn) clearDoneBtn.classList.add("hidden");
       if (ban) { if (s.paused && s.pause_reason) { ban.innerHTML = `⏸ <b>${escapeHtml(s.pause_reason)}</b>${_renderErrorFixTip(s.pause_reason)}`; ban.classList.remove("hidden"); } else ban.classList.add("hidden"); }
     } else {
       if (teleWasRunning && !s.cancelled) { teleWasRunning = false; playCompletionChime(); } else teleWasRunning = false;
@@ -3538,7 +3533,6 @@ async function pollTeleStatus() {
       if (pb) pb.classList.add("hidden"); if (sb) sb.classList.add("hidden"); if (cb) cb.classList.add("hidden"); if (ban) ban.classList.add("hidden"); if (ob) ob.classList.toggle("hidden", !teleLastOutDir);
       if (mergeBtn) mergeBtn.classList.toggle("hidden", !teleLastOutDir || teleLastSucceeded <= 0);
       if (clearDoneBtn) clearDoneBtn.classList.toggle("hidden", teleLastSucceeded <= 0);
-      if (trashBtn) { trashBtn.classList.toggle("hidden", teleLastSucceeded <= 0); if (teleLastSucceeded > 0) trashBtn.textContent = `🗑️ Xoá ${teleLastSucceeded} ảnh gốc cũ`; }
       document.getElementById("teleProgTitle").textContent = s.cancelled ? `⏹ Đã dừng (${s.succeeded}/${s.total})` : `🔔 Hoàn tất ${s.succeeded}/${s.total}` + (s.failed ? ` (${s.failed} lỗi)` : "");
       document.getElementById("teleProgSub").textContent = `${s.elapsed_sec}s`;
     }
@@ -3564,7 +3558,7 @@ function _resetTeleUiToEmpty() {
   const pt = document.getElementById("teleProgTitle"); if (pt) pt.textContent = "Sẵn sàng";
   const ps = document.getElementById("teleProgSub"); if (ps) ps.textContent = "";
   const lb = document.getElementById("teleLogBox"); if (lb) lb.textContent = "Nhật ký chạy từng bước trên Telegram Web sẽ hiện trực tiếp tại đây...";
-  ["teleRetryFailedBtn", "teleClearDoneBtn", "teleTrashOldBtn", "teleOpenOutBtn", "teleSendToMergeBtn"].forEach(id => { const el = document.getElementById(id); if (el) el.classList.add("hidden"); });
+  ["teleRetryFailedBtn", "teleClearDoneBtn", "teleOpenOutBtn", "teleSendToMergeBtn"].forEach(id => { const el = document.getElementById(id); if (el) el.classList.add("hidden"); });
 }
 async function clearTeleAllOld() { try { if (teleHasServerSession) await api("/api/tele_web/clear", {}); _resetTeleUiToEmpty(); } catch (e) { alert(e.message); } }
 async function trashTeleOldSources() {
@@ -3993,7 +3987,7 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                     output_dir=str(body.get("output_dir") or ""),
                     delay_sec=int(body.get("delay_sec", 10)),
                     new_chat_every=int(body.get("new_chat_every", 8)),
-                    skip_existing=bool(body.get("skip_existing", True)),
+                    skip_existing=bool(body.get("skip_existing", False)),
                     auto_retry_end=bool(body.get("auto_retry_end", True)),
                 )
                 self._send_json(snap)

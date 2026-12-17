@@ -110,6 +110,7 @@ class ChatGPTImageQueue:
             self._started_at = time.time()
 
             used: Dict[str, int] = {}
+            used_paths: set = set()
             for idx, img in enumerate(images):
                 src_path = str(img.get("path") or "").strip()
                 if not src_path or not os.path.isfile(src_path):
@@ -118,14 +119,29 @@ class ChatGPTImageQueue:
                 p = Path(src_path)
                 base = re.sub(r'[\\/:*?"<>|]+', "_", p.stem).strip() or f"anh_{idx + 1:02d}"
                 kl = base.lower()
-                if kl in used:
-                    used[kl] += 1
-                    out_stem = f"{base}_{used[kl]}"
+                if skip_existing:
+                    if kl in used:
+                        used[kl] += 1
+                        out_stem = f"{base}_{used[kl]}"
+                    else:
+                        used[kl] = 1
+                        out_stem = base
+                    out_name = f"{out_stem}.png"
+                    out_path = out_dir / out_name
                 else:
-                    used[kl] = 1
-                    out_stem = base
-                out_name = f"{out_stem}.png"
-                out_path = out_dir / out_name
+                    seq = max(1, used.get(kl, 0) + 1)
+                    while True:
+                        cand_stem = base if seq == 1 else f"{base}_{seq}"
+                        cand_name = f"{cand_stem}.png"
+                        cand_path = out_dir / cand_name
+                        cand_key = str(cand_path).lower()
+                        if cand_key not in used_paths and not (cand_path.is_file() and cand_path.stat().st_size > 1024):
+                            out_name = cand_name
+                            out_path = cand_path
+                            used[kl] = seq
+                            used_paths.add(cand_key)
+                            break
+                        seq += 1
                 already = skip_existing and out_path.is_file() and out_path.stat().st_size > 1024
                 self._items.append(
                     {

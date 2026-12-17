@@ -1,12 +1,12 @@
 {
-  "version": "9.8",
-  "updated_at": "2026-12-17 15:54:27",
-  "notes": "• Cân đối lại giao diện trên màn hình laptop Windows 14–15 inch: thanh Tab luôn nằm gọn 1 dòng (không rớt 3 dòng)\n• Mở rộng tối đa khung bảng ảnh / video đang chạy (hiện rõ 4–6 dòng cùng lúc giống màn hình Mac, không bao giờ bị bóp nhỏ)\n• Thêm nút 🔼 Thu gọn ô nhập ngay trên thanh công cụ — bấm 1 cái là bảng chạy chiếm 85% toàn màn hình cực dễ quan sát!\n• Windows tự mở toàn màn hình (--start-maximized) ngay khi bật app",
+  "version": "9.9",
+  "updated_at": "2026-12-17 15:59:53",
+  "notes": "• Gỡ bỏ hoàn toàn nút 🗑️ Xoá ảnh gốc cũ và ô tích Bỏ qua ảnh/video có sẵn ở cả 2 tab Tạo Ảnh AI & Tạo Video Grok cho gọn và an toàn\n• Cả 2 tab Tạo Ảnh AI & Tạo Video Grok luôn tự đánh số _2, _3 khi tạo nhiều lần cho cùng 1 tấm ảnh (không bao giờ bị bỏ qua hay ghi đè)\n• Giữ nguyên bố cục rộng rãi trên Windows/Mac + nút 🔼 Thu gọn ô nhập",
   "files": [
     {
       "name": "app.py",
-      "size": 285304,
-      "sha256": "b9a1d9a12f75bffa585670bf50c8951b89df43c8d7ae590dd222a6e42daa14e5"
+      "size": 283810,
+      "sha256": "0e3d1e638906200720c5c17d79e5f8eb6400e784d6c89539499d75d50ae86072"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 27181,
-      "sha256": "a5c9f432ca5161043fd48bc4db7252cb95b7ff6d22b9a5222b1325caf78cd152"
+      "size": 28016,
+      "sha256": "d61eb849dd81846a3b556b47c65b280fefede794ce9931487a74dc347a892777"
     },
     {
       "name": "tele_grok.py",
