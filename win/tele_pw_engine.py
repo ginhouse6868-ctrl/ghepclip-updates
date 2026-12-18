@@ -489,8 +489,9 @@ _JS_GET_PAGE_STATE = (
   const url = window.location.href || '';
   const authEl = document.querySelector('#auth-pages .qr-canvas, #auth-pages .auth-image, .page-signQR, .page-sign');
   const authVisible = isVis(authEl);
-  const appEl = document.querySelector('#column-left, .chatlist, .chat-input, #column-center');
-  const loggedIn = !authVisible && Boolean(appEl && (isVis(appEl) || isVis(document.querySelector('#column-left, .chatlist'))));
+  const loggedIn = !authVisible && Boolean(
+    Array.from(document.querySelectorAll('#column-left, .chatlist, .chat-input, #column-center, .input-message-input')).some(isVis)
+  );
 
   const root = getActiveChat();
   let peerTitle = '';
