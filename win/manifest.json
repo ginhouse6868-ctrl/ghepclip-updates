@@ -1,12 +1,12 @@
 {
-  "version": "9.13",
-  "updated_at": "2026-12-17 17:29:45",
-  "notes": "• Sửa lỗi gom bộ Tab Ghép Clip khi dùng file từ Tạo Video Grok (anh.mp4 + anh_2.mp4 + anh_3.mp4 hoặc 2 clip anh.mp4 + anh_2.mp4): giờ tự gom chuẩn 100% đúng thứ tự Đoạn 1 → Đoạn 2 → Đoạn 3!",
+  "version": "9.14",
+  "updated_at": "2026-12-18 10:17:48",
+  "notes": "• Tích hợp sẵn bộ Prompt mẫu: 📦 Đồ bộ 2 clip (5 cặp • 10 câu thoại chuẩn dưới 1020 ký tự)\n• Bấm 1 nút 📦 Đồ bộ 2 clip (5 cặp) là tự bật ④ Luân phiên + tự chọn ×2 clip/ảnh + nạp đủ 10 đoạn P1–P10 cho cả Mac & Windows!\n• Nâng cấp các mẫu ⭐ tự lưu: nếu mẫu chứa nhiều đoạn cách dòng trống, bấm vào sẽ tự bật chế độ ④ Luân phiên luôn",
   "files": [
     {
       "name": "app.py",
-      "size": 285165,
-      "sha256": "4a5d7b4561baa5d8524aebd5b5a9a68be169f65ee8fcff2776113cbd0d2fdfbe"
+      "size": 291831,
+      "sha256": "7f301fe26f76a81436979bdfa8b3087bd1fa94748b27f3f536c0ca1214373ed7"
     },
     {
       "name": "merger.py",

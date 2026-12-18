@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.13"
+APP_VERSION = "9.14"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -2862,7 +2862,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.13</span>
+      <span class="sv-ver" id="appVerBadge">v9.14</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -6898,6 +6898,43 @@ function updateTelePromptCounter() {
   el.textContent = `${n} / 1024 ký tự` + (n > 1024 ? " (sẽ tự cắt gọn 1024 ký tự)" : "");
   el.style.color = n > 1024 ? "var(--warm)" : "var(--muted)";
 }
+const _LOCK_OUTFIT_TAIL = "Khóa cố định 100% chi tiết quần áo theo ảnh gốc trong tất cả khung hình. Không thay đổi hay làm biến mất bất kỳ chi tiết nhỏ nào: màu sắc, hoa văn, họa tiết, nơ, ren, nút, cổ áo, tay áo, viền áo, đường may, form dáng, kiểu quần và chất liệu. Không tự tạo thêm chi tiết mới. Trang phục phải đồng nhất tuyệt đối khi người mẫu đi, xoay người, cầm áo và camera zoom cận. Chiếc áo trên móc phải có thiết kế giống hệt áo tham chiếu. Ưu tiên giữ nguyên sản phẩm hơn chuyển động. Video dọc 9:16, ánh sáng trong trẻo, không ám vàng, khẩu hình miệng khớp 100% lời thoại, giọng nữ miền Nam tự nhiên";
+const BUILTIN_TELE_PROMPT_PACKS = [
+  {
+    name: "Đồ bộ 2 clip (5 cặp)",
+    clipsPerImg: 2,
+    mode: "rotate",
+    text: [
+      `người mẫu vừa đi vừa nói giọng miền nam "quá trời cái bộ này đẹp dữ thần luôn á mấy bà! em nghe giá mà giật mình luôn á, vừa rẻ vừa xịn xò nữa, bửa tình cờ thấy bộ này em đặt thử mà ai dè đâu mặc dô thấy ưng ghê luôn!" vừa thay đổi tư thế: người mẫu đi tới tay vuốt nhẹ áo trên móc, ${_LOCK_OUTFIT_TAIL}`,
+      `người mẫu vừa nói giọng miền nam "Bộ này được đánh giá 5 sao liên tục, mấy chị bigsize cũng khen đáng mua lắm. Mặc nhà hay đi ngủ đều xinh, vừa đẹp vừa thoải mái. Giỏ hàng góc trái kìa, bấm lẹ trước khi hết hàng nghen mấy chế ơi!" vừa thay đổi tư thế: ban đầu đứng toàn thân, sau đó chuyển sang góc cận, đưa chiếc áo trên móc vào trước ngực rồi ôm áo vào lòng không lỗi cơ thể, ${_LOCK_OUTFIT_TAIL}`,
+      `người mẫu vừa đi vừa nói giọng miền nam "Mấy chị ơi, bộ này đẹp dữ thần luôn á chèn! Em nghe giá mà giật mình, vừa rẻ vừa xịn xò. Bữa em tình cờ đặt thử, ai dè mặc dô mê quá trời. Form đứng dáng, màu sắc sang chảnh, ai gặp cũng hỏi mua ở đâu!" vừa thay đổi tư thế: người mẫu đi tới tay vuốt nhẹ áo trên móc, ${_LOCK_OUTFIT_TAIL}`,
+      `người mẫu vừa nói giọng miền nam "Nói thiệt, hiếm có bộ nào vừa đẹp vừa thoải mái như vầy. Mặc đi nhiều dịp, vừa mát mẻ, dễ chịu mà nhìn vẫn sang, có gu lắm nghen. Có bigsize cho chị em mình nữa, thích màu nào thì bấm giỏ hàng góc trái chốt liền nha" vừa thay đổi tư thế: ban đầu đứng toàn thân, sau đó chuyển sang góc cận, đưa chiếc áo trên móc vào trước ngực rồi ôm áo vào lòng không lỗi cơ thể, ${_LOCK_OUTFIT_TAIL}`,
+      `người mẫu vừa đi vừa nói giọng miền nam "Mấy chế ơi, nhìn cái bộ này nè, đẹp muốn xỉu luôn á trời! Em coi giá mà hết hồn, rẻ gì đâu mà nhìn sang xịn mịn dữ thần. Bữa tình cờ đặt thử, ai dè mặc lên ưng ghê, form đứng dáng, màu sắc sang chảnh hết sảy!" vừa thay đổi tư thế: người mẫu đi tới tay vuốt nhẹ áo trên móc, ${_LOCK_OUTFIT_TAIL}`,
+      `người mẫu vừa nói giọng miền nam "Hiếm có bộ nào vừa đẹp vừa thoải mái như vầy, em mặc mà ai cũng hỏi mua ở đâu hết trơn. Đi ngủ thì mát, mặc ở nhà thì bao dễ chịu. Đang còn đủ size nè, ưng thì bấm giỏ hàng góc trái chốt lẹ mấy chế ơi" vừa thay đổi tư thế: ban đầu đứng toàn thân, sau đó chuyển sang góc cận, đưa chiếc áo trên móc vào trước ngực rồi ôm áo vào lòng không lỗi cơ thể, ${_LOCK_OUTFIT_TAIL}`,
+      `người mẫu vừa đi vừa nói giọng miền nam "Ủa, mấy bà thấy bộ này chưa? Nhìn cái là biết sang rồi đó! Em nói giá ra chắc mấy bà cũng hết hồn, rẻ bất ngờ luôn á! Vừa tôn dáng, vừa thoải mái, chị em bigsize mặc dô nhìn vẫn gọn gàng, sang chảnh hết sảy" vừa thay đổi tư thế: người mẫu đi tới tay vuốt nhẹ áo trên móc, ${_LOCK_OUTFIT_TAIL}`,
+      `người mẫu vừa nói giọng miền nam "Hiếm có bộ nào vừa đẹp vừa thoải mái như vầy, em mặc mà ai cũng hỏi mua ở đâu hết trơn. Đi ngủ thì mát, mặc ở nhà thì bao dễ chịu. Đang còn đủ size nè, ưng thì bấm giỏ hàng góc trái chốt lẹ mấy chế ơi" vừa thay đổi tư thế: ban đầu đứng toàn thân, sau đó chuyển sang góc cận, đưa chiếc áo trên móc vào trước ngực rồi ôm áo vào lòng không lỗi cơ thể, ${_LOCK_OUTFIT_TAIL}`,
+      `người mẫu vừa đi vừa nói giọng miền nam "Mấy bà biết cảm giác mua đồ online mà nhận về đẹp hơn tưởng tượng hông? Em đang mê mẩn cái bộ này luôn nè! Mặc lên nhìn trẻ hẳn, vừa sang vừa có gu, mà giá nghe xong chỉ muốn chốt thêm màu nữa. Thiệt chớ, quá đáng mua luôn á!" vừa thay đổi tư thế: người mẫu đi tới tay vuốt nhẹ áo trên móc, ${_LOCK_OUTFIT_TAIL}`,
+      `người mẫu vừa nói giọng miền nam "Bộ này mặc ở nhà thì xinh, ra ngoài lại càng nổi bật, vừa mát mẻ vừa dễ chịu, diện được nhiều dịp lắm nghen! Có bigsize cho chị em mình tha hồ tự tin diện đẹp. Thích màu nào thì bấm giỏ hàng góc trái chốt liền mấy chế ơi!" vừa thay đổi tư thế: ban đầu đứng toàn thân, sau đó chuyển sang góc cận, đưa chiếc áo trên móc vào trước ngực rồi ôm áo vào lòng không lỗi cơ thể, ${_LOCK_OUTFIT_TAIL}`,
+    ].join("\n\n"),
+  },
+];
+
+function applyBuiltinTelePack(idx) {
+  const pack = BUILTIN_TELE_PROMPT_PACKS[idx];
+  if (!pack) return;
+  if (pack.clipsPerImg) {
+    const sel = document.getElementById("teleClipsPerImg");
+    if (sel) sel.value = String(pack.clipsPerImg);
+  }
+  if (pack.mode === "rotate" && telePromptMode !== "rotate") {
+    setTelePromptMode("rotate");
+  }
+  const box = document.getElementById("telePrompt");
+  if (box) box.value = pack.text;
+  onTeleSharedPromptInput();
+  renderTeleImages();
+}
+
 function getTeleSavedPrompts() {
   try { return JSON.parse(localStorage.getItem(TELE_PROMPTS_KEY) || "[]") || []; } catch (e) { return []; }
 }
@@ -6914,7 +6951,11 @@ function saveCurrentTelePromptPreset() {
 function applyTeleSavedPrompt(idx) {
   const list = getTeleSavedPrompts();
   if (!list[idx]) return;
-  document.getElementById("telePrompt").value = list[idx].text;
+  const txt = list[idx].text || "";
+  if (/\n\s*\n/.test(txt) && telePromptMode !== "rotate") {
+    setTelePromptMode("rotate");
+  }
+  document.getElementById("telePrompt").value = txt;
   onTeleSharedPromptInput();
 }
 function deleteTeleSavedPrompt(ev, idx) {
@@ -6927,14 +6968,14 @@ function deleteTeleSavedPrompt(ev, idx) {
 function renderTeleSavedPrompts() {
   const bar = document.getElementById("teleSavedPromptsBar");
   if (!bar) return;
+  const builtinHtml = BUILTIN_TELE_PROMPT_PACKS.map((p, idx) =>
+    `<button class="small soft-matcha" style="padding:3px 9px; font-size:11.5px; font-weight:700;" onclick="applyBuiltinTelePack(${idx})" title="Bấm 1 cái tự bật ④ Luân phiên + ×${p.clipsPerImg || 1} clip/ảnh + nạp đủ bộ Prompt!">📦 ${escapeHtml(p.name)}</button>`
+  ).join("");
   const list = getTeleSavedPrompts();
-  if (!list.length) {
-    bar.innerHTML = `<span style="font-size:11px; color:var(--muted);">Nhập câu lệnh rồi bấm <b>⭐ Lưu mẫu</b> để dùng lại nhanh.</span>`;
-    return;
-  }
-  bar.innerHTML = list.map((it, idx) =>
+  const userHtml = list.map((it, idx) =>
     `<button class="small soft-warm" style="padding:2px 7px; font-size:11px;" onclick="applyTeleSavedPrompt(${idx})">⭐ ${escapeHtml(it.name)} <span onclick="deleteTeleSavedPrompt(event, ${idx})" style="margin-left:4px; opacity:0.75;">×</span></button>`
   ).join("");
+  bar.innerHTML = builtinHtml + userHtml;
 }
 async function copyTelePromptOnly() {
   const txt = (document.getElementById("telePrompt").value || "").trim();
