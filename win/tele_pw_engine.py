@@ -2048,10 +2048,29 @@ class TelegramPlaywrightQueue:
                     attach_loc = page.locator(
                         ".chat-input .attach-file:visible, .chat-input .btn-menu-toggle.attach-file:visible"
                     ).first
-                attach_loc.wait_for(state="visible", timeout=10000)
+                attach_visible = False
+                try:
+                    attach_loc.wait_for(state="visible", timeout=6000)
+                    attach_visible = True
+                except Exception:
+                    # If chat got closed/blurred (e.g. Escape/reconnect), re-enter bot chat immediately!
+                    self._ensure_correct_bot_chat()
+                    chat = self._active_chat_locator()
+                    attach_loc = chat.locator(
+                        ".chat-input .attach-file:visible, .chat-input .btn-menu-toggle.attach-file:visible"
+                    ).first
+                    if attach_loc.count() == 0:
+                        attach_loc = page.locator(
+                            ".chat-input .attach-file:visible, .chat-input .btn-menu-toggle.attach-file:visible"
+                        ).first
+                    try:
+                        attach_loc.wait_for(state="visible", timeout=5000)
+                        attach_visible = True
+                    except Exception:
+                        attach_visible = False
 
-                photo_btn = self._find_visible_photo_menu_item()
-                if photo_btn is None:
+                photo_btn = self._find_visible_photo_menu_item() if attach_visible else None
+                if attach_visible and photo_btn is None:
                     try:
                         page.mouse.move(12, 12)
                         time.sleep(0.12)
@@ -2065,7 +2084,7 @@ class TelegramPlaywrightQueue:
                             break
                         time.sleep(0.15)
 
-                if photo_btn is None:
+                if attach_visible and photo_btn is None:
                     attach_loc.click(timeout=5000)
                     click_end = time.time() + 2.2
                     while time.time() < click_end:
@@ -2303,7 +2322,7 @@ class TelegramPlaywrightQueue:
         return ("timeout", 0, f"Hết giờ chờ ({self._timeout_sec}s)")
 
     def _close_media_viewer_hard(self) -> None:
-        """Reliably close Telegram Web K media viewer & stale menus (even in headless/background mode)."""
+        """Reliably close Telegram Web K media viewer & stale menus WITHOUT ever pressing stray Escape that exits the chat!"""
         page = self._page
         for _ in range(3):
             try:
@@ -2312,9 +2331,17 @@ class TelegramPlaywrightQueue:
                 if not has_viewer and not has_menu:
                     break
                 if has_viewer:
+                    # First click the viewer's own Close button (never closes the chat!)
                     page.evaluate(_JS_CLOSE_MEDIA_VIEWER)
-                page.keyboard.press("Escape")
-                time.sleep(0.45)
+                    time.sleep(0.55)
+                    # ONLY press Escape if the Media Viewer is STILL visibly open!
+                    if page.locator(".media-viewer-whole:visible").count() > 0:
+                        page.keyboard.press("Escape")
+                        time.sleep(0.45)
+                elif has_menu:
+                    # Close context menu ONLY while still visible
+                    page.keyboard.press("Escape")
+                    time.sleep(0.35)
             except Exception:
                 break
         # Wait briefly for closing fade animation to fully unmount
@@ -2847,6 +2874,10 @@ class TelegramPlaywrightQueue:
                     if self._stop_flag or self._shutdown_flag or self._skip_flag:
                         break
                     try:
+                        # 5ms pre-clip guard: if chat ever closed/blurred, re-enter Bot chat immediately!
+                        st_pre = self._poll_browser_state()
+                        if not st_pre.get("hasChatInput") or not st_pre.get("hasAttachBtn"):
+                            self._ensure_correct_bot_chat()
                         if self._bot_profile in ("nsbot_grok", "nsbot_omni"):
                             w_out, vid_mid, w_det = self._run_one_nsbot_clip(item)
                             if w_out == "stopped" or self._stop_flag or self._skip_flag:
