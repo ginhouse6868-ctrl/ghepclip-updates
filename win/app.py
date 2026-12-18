@@ -42,7 +42,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.23"
+APP_VERSION = "9.24"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -1141,7 +1141,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.23</span>
+      <span class="sv-ver" id="appVerBadge">v9.24</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3231,7 +3231,7 @@ function toggleMiniMode() {
   try { localStorage.setItem("ghepclip_compact_mode", next ? "1" : "0"); } catch (e) {}
 }
 // TAB 3: TELEGRAM GROK VIDEO STUDIO (v8.4 UNIFIED TABLE + 3 PROMPT MODES)
-let teleImages = [], telePollTimer = null, teleLastOutDir = "", teleLastPaused = false, teleWasRunning = false, teleLastSucceeded = 0, teleTableKey = "", teleHasServerSession = false, teleExtConnected = false;
+let teleImages = [], telePollTimer = null, teleLastOutDir = "", teleLastPaused = false, teleWasRunning = false, teleRestoredPendingCount = 0, teleLastSucceeded = 0, teleTableKey = "", teleHasServerSession = false, teleExtConnected = false;
 let telePromptMode = localStorage.getItem("ghepclip_tele_pmode") || "all", teleNextBatchNo = 1, teleEditBatchNo = 0;
 let teleRotateRaw = _loadRotateRaw("ghepclip_tele_rotate_raw", "ghepclip_tele_rotate_prompts", localStorage.getItem("ghepclip_tele_prompt") || ""), _teleLastRotateCount = 0;
 const TELE_PROMPTS_KEY = "ghepclip_tele_saved_prompts_v1";
@@ -3614,6 +3614,9 @@ async function _loadTeleFolder(folderPath) {
 }
 async function browseTeleOutFolder() { try { const r = await api("/api/pick_folder", { prompt: "Chọn thư mục lưu video Grok" }); if (r.path) document.getElementById("teleOutFolder").value = r.path; } catch (e) { alert(e.message); } }
 async function startTeleBatch() {
+  if (teleHasServerSession && !teleWasRunning && teleRestoredPendingCount > 0 && !teleImages.length) {
+    try { await api("/api/tele_web/resume_pending", {}); startTeleStatusPolling(); return; } catch (e) { alert(e.message); return; }
+  }
   if (!teleImages.length) return alert("Hãy bấm + Chọn ảnh hoặc + Chọn thư mục trước.");
   if (telePromptMode === "rotate") { teleRotateRaw = document.getElementById("telePrompt").value || ""; _saveRotateRaw("ghepclip_tele_rotate_raw", teleRotateRaw); _applyTeleRotateToDraftRows(false); }
   const rotList = telePromptMode === "rotate" ? _getTeleRotateList() : [];
@@ -3689,7 +3692,9 @@ async function pollTeleStatus() {
       if (ban) { if (s.paused && s.pause_reason) { ban.innerHTML = `⏸ <b>${escapeHtml(s.pause_reason)}</b>${_renderErrorFixTip(s.pause_reason)}`; ban.classList.remove("hidden"); } else ban.classList.add("hidden"); }
     } else {
       if (teleWasRunning && !s.cancelled) { teleWasRunning = false; playCompletionChime(); } else teleWasRunning = false;
-      if (teleStartBtn) { teleStartBtn.classList.remove("btn-running-red"); teleStartBtn.disabled = false; const m = _getTeleClipsPerImg(), tv = teleImages.length * m; teleStartBtn.textContent = tv ? (m > 1 ? `▶ Tạo ${tv} video Grok (×${m})` : `▶ Tạo ${tv} video Grok`) : "▶ Bắt đầu tạo video"; }
+      const pendingLeft = (s.items || []).filter(it => it.status === "pending" || it.status === "error").length;
+      teleRestoredPendingCount = pendingLeft;
+      if (teleStartBtn) { teleStartBtn.classList.remove("btn-running-red"); teleStartBtn.disabled = false; const m = _getTeleClipsPerImg(), tv = teleImages.length * m; teleStartBtn.textContent = (pendingLeft > 0 && !tv) ? `▶ Tiếp tục còn ${pendingLeft} clip` : (tv ? (m > 1 ? `▶ Tạo ${tv} video Grok (×${m})` : `▶ Tạo ${tv} video Grok`) : "▶ Bắt đầu tạo video"); }
       if (pb) pb.classList.add("hidden"); if (sb) sb.classList.add("hidden"); if (cb) cb.classList.add("hidden"); if (ban) ban.classList.add("hidden"); if (ob) ob.classList.toggle("hidden", !teleLastOutDir);
       if (mergeBtn) mergeBtn.classList.toggle("hidden", !teleLastOutDir || teleLastSucceeded <= 0);
       if (clearDoneBtn) clearDoneBtn.classList.toggle("hidden", teleLastSucceeded <= 0);
@@ -4303,6 +4308,10 @@ class GhepClipHandler(BaseHTTPRequestHandler):
 
             if parsed.path == "/api/tele_web/retry_failed":
                 self._send_json(TELE_PW.retry_failed())
+                return
+
+            if parsed.path == "/api/tele_web/resume_pending":
+                self._send_json(TELE_PW.resume_pending())
                 return
 
             if parsed.path == "/api/tele_web/retry_single":

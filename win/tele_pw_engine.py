@@ -1290,6 +1290,37 @@ class TelegramPlaywrightQueue:
                     break
             return self._snapshot_locked()
 
+    def resume_pending(self) -> Dict[str, Any]:
+        """Resume any restored pending/error items after app restart or update without losing finished clips."""
+        need_start = False
+        with self._lock:
+            pending_n = 0
+            for it in self._items:
+                if it.status in ("pending", "error"):
+                    if it.status == "error":
+                        it.status = "pending"
+                        it.retries = 0
+                        it.message = "↻ Chờ chạy tiếp..."
+                    pending_n += 1
+            if pending_n == 0:
+                return self._snapshot_locked()
+            self._stop_flag = False
+            self._skip_flag = False
+            self._cancelled = False
+            self._done = False
+            self._paused = False
+            self._pause_reason = ""
+            self._consecutive_fails = 0
+            if not self._running:
+                self._running = True
+                need_start = True
+            self._logs.append(f"[{time.strftime('%H:%M:%S')}] ▶ Tiếp tục chạy {pending_n} clip còn lại!")
+            self._save_queue_state_locked()
+        if need_start:
+            self._ensure_thread()
+            self._cmd_queue.put(("run_batch", None))
+        return self.status()
+
     def retry_failed(self) -> Dict[str, Any]:
         need_start = False
         with self._lock:
@@ -2553,6 +2584,15 @@ class TelegramPlaywrightQueue:
                 self._close_media_viewer_hard()
                 if attempt < 3 and not self._stop_flag and not self._shutdown_flag and not self._skip_flag:
                     self._log(f"  ↻ Thử tải lại video #{video_mid} (lần {attempt + 1}/3)...")
+                    if attempt == 2:
+                        # After Mac/Win sleep, Telegram Web K's media Service Worker can go stale -> reload chat ONCE and still download the SAME finished video_mid!
+                        self._log("  ↻ Tự làm mới trang Telegram Web K (khắc phục ngủ máy) rồi tải tiếp đúng video vừa tạo...")
+                        try:
+                            self._page.goto(self._resolve_target_url(), wait_until="domcontentloaded", timeout=35000)
+                            self._wait_chat_fully_ready(timeout=20.0, settle_sec=1.5)
+                            self._ensure_correct_bot_chat()
+                        except Exception:
+                            pass
                     try:
                         page.evaluate(_JS_SCROLL_CHAT_BOTTOM)
                     except Exception:
