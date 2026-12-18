@@ -1,12 +1,12 @@
 {
-  "version": "9.14",
-  "updated_at": "2026-12-18 10:17:48",
-  "notes": "• Tích hợp sẵn bộ Prompt mẫu: 📦 Đồ bộ 2 clip (5 cặp • 10 câu thoại chuẩn dưới 1020 ký tự)\n• Bấm 1 nút 📦 Đồ bộ 2 clip (5 cặp) là tự bật ④ Luân phiên + tự chọn ×2 clip/ảnh + nạp đủ 10 đoạn P1–P10 cho cả Mac & Windows!\n• Nâng cấp các mẫu ⭐ tự lưu: nếu mẫu chứa nhiều đoạn cách dòng trống, bấm vào sẽ tự bật chế độ ④ Luân phiên luôn",
+  "version": "9.15",
+  "updated_at": "2026-12-18 10:21:56",
+  "notes": "• Lưu sẵn trọn bộ 3 nút Prompt Đồ bộ 15 giây (dưới 1020 ký tự chuẩn, tự bật 15s + ④ Luân phiên):\n  1. 📦 Đồ bộ 2 clip (5 cặp • 1 lần up): Up ảnh 1 lần duy nhất, tự ra đủ 2 clip 15s/ảnh (Đoạn đầu + Đoạn chốt)\n  2. 📦 Đồ bộ Đợt 1: Mở bài (5 câu): Up ảnh Đợt 1 → tự gán 5 đoạn mở bài #1→#5\n  3. 📦 Đồ bộ Đợt 2: Chốt đơn (5 câu): Up lại ảnh Đợt 2 → tự gán đúng 5 đoạn chốt đơn #1→#5 khớp cặp 1-1!",
   "files": [
     {
       "name": "app.py",
-      "size": 344167,
-      "sha256": "ff7a12829709ef810d596e52696229c76f72526d354f6993a8e96bc8f59f085c"
+      "size": 344791,
+      "sha256": "f6114270bcf813629b070dd76889d68c74922a8c313754eadbd4eaa42d8e3dbd"
     },
     {
       "name": "merger.py",
