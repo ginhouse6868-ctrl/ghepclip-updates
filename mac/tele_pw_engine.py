@@ -3085,6 +3085,22 @@ class TelegramPlaywrightQueue:
                     return retry_list[0]
             return None
 
+    def _recover_dead_browser_if_needed(self) -> bool:
+        """If Playwright Chrome/page was closed or crashed mid-batch, automatically relaunch & re-enter Bot chat."""
+        if self._is_page_alive():
+            return True
+        with self._lock:
+            want_headless = self._headless_pref
+        self._log("🔄 Cửa sổ Chrome Telegram bị đóng/mất kết nối — đang tự mở lại & vào đúng khung chat Bot...")
+        ok = self._ensure_browser(headless=want_headless, force_relaunch=True)
+        if not ok or not self._is_page_alive():
+            return False
+        st = self._wait_chat_fully_ready(timeout=28.0, settle_sec=1.8)
+        if not st.get("loggedIn"):
+            return False
+        st = self._ensure_correct_bot_chat()
+        return bool(st.get("hasChatInput"))
+
     def _execute_queue(self) -> None:
         try:
             # Ensure browser is open & matches user's Hidden/Visible preference (just like ToolGrokTele_Mac!)
@@ -3156,11 +3172,23 @@ class TelegramPlaywrightQueue:
                 clip_succeeded = False
                 quota_paused = False
                 disk_paused = False
+                browser_paused = False
                 last_err_s = ""
                 for inline_try in range(1, max_inline_attempts + 1):
                     if self._stop_flag or self._shutdown_flag or self._skip_flag:
                         break
                     try:
+                        if not self._is_page_alive():
+                            with self._lock:
+                                item.message = "🔄 Đang tự mở lại Chrome Telegram..."
+                            if not self._recover_dead_browser_if_needed():
+                                with self._lock:
+                                    item.status = "pending"
+                                    item.message = "⏸ Chờ mở lại Chrome Telegram..."
+                                    self._save_queue_state_locked()
+                                self.pause("Cửa sổ Chrome Telegram bị đóng/mất kết nối — hãy bấm 'Mở Telegram Web K' rồi bấm Tiếp tục.")
+                                browser_paused = True
+                                break
                         # 5ms pre-clip guard: if chat ever closed/blurred, re-enter Bot chat immediately!
                         st_pre = self._poll_browser_state()
                         if not st_pre.get("hasChatInput") or not st_pre.get("hasAttachBtn"):
@@ -3283,6 +3311,26 @@ class TelegramPlaywrightQueue:
                             err_s = "Ổ cứng đầy nên Chrome hủy tải video (hãy dọn trống 3-5 GB rồi tạo lại)"
                         last_err_s = err_s
                         self._log(f"[!] #{item.index + 1} ({item.image_name}) lần {inline_try}/{max_inline_attempts}: {err_s}")
+                        is_browser_closed = (
+                            "has been closed" in low_err
+                            or "target closed" in low_err
+                            or not self._is_page_alive()
+                        )
+                        if is_browser_closed and not self._stop_flag and not self._shutdown_flag and not self._skip_flag:
+                            with self._lock:
+                                item.message = "🔄 Chrome Telegram bị đóng — đang tự mở lại..."
+                            if self._recover_dead_browser_if_needed():
+                                if inline_try < max_inline_attempts:
+                                    self._sleep_cancelable(2.0)
+                                    continue
+                            else:
+                                with self._lock:
+                                    item.status = "pending"
+                                    item.message = "⏸ Chrome Telegram bị đóng"
+                                    self._save_queue_state_locked()
+                                self.pause("Cửa sổ Chrome Telegram bị đóng và không thể tự mở lại — hãy bấm 'Mở Telegram Web K' rồi bấm Tiếp tục.")
+                                browser_paused = True
+                                break
                         if (
                             inline_try < max_inline_attempts
                             and not self._stop_flag
@@ -3300,7 +3348,7 @@ class TelegramPlaywrightQueue:
                             continue
                         break
 
-                if quota_paused or disk_paused:
+                if quota_paused or disk_paused or browser_paused:
                     continue
 
                 if not clip_succeeded:
@@ -3324,9 +3372,12 @@ class TelegramPlaywrightQueue:
                             if self._consecutive_fails == 2:
                                 self._log("↻ Lỗi 2 clip liên tiếp → tự tải lại Telegram Web K để hồi phục kết nối...")
                                 try:
-                                    self._page.goto(self._resolve_target_url(), wait_until="domcontentloaded", timeout=35000)
-                                    self._wait_chat_fully_ready(timeout=28.0, settle_sec=1.8)
-                                    self._ensure_correct_bot_chat()
+                                    if not self._is_page_alive():
+                                        self._recover_dead_browser_if_needed()
+                                    else:
+                                        self._page.goto(self._resolve_target_url(), wait_until="domcontentloaded", timeout=35000)
+                                        self._wait_chat_fully_ready(timeout=28.0, settle_sec=1.8)
+                                        self._ensure_correct_bot_chat()
                                     self._send_chat_text("/cancel")
                                     self._sleep_cancelable(3.5)
                                 except Exception:

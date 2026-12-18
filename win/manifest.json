@@ -1,12 +1,12 @@
 {
-  "version": "9.30",
-  "updated_at": "2026-12-18 19:17:08",
-  "notes": "Thêm chuông cảnh báo + giọng nói tiếng Việt tự động báo to khi gặp lỗi không thể chạy tiếp (hết lượt, đầy ổ cứng, lỗi liên tiếp, mất kết nối...) trên cả Mac & Windows; có nút 🚨 Thử báo lỗi ngay trong mục báo âm thanh.",
+  "version": "9.31",
+  "updated_at": "2026-12-18 20:49:11",
+  "notes": "Sửa dứt điểm lỗi 'Target page, context or browser has been closed' giữa chừng: tự động mở lại cửa sổ Chrome Telegram Web K + vào đúng khung chat Bot và chạy tiếp clip ngay không làm lỗi dây chuyền; nếu không tự mở lại được sẽ lập tức hú chuông báo lỗi.",
   "files": [
     {
       "name": "app.py",
       "size": 318082,
-      "sha256": "01da9e67f6dff78e6eeb13db3c7c05a88343cd4f83e4f47fa99563375750efc5"
+      "sha256": "5c297f5383b07336e801732da355c6e62121a693c1adf4ef870f0be95a3d760f"
     },
     {
       "name": "merger.py",
@@ -25,8 +25,8 @@
     },
     {
       "name": "tele_pw_engine.py",
-      "size": 150761,
-      "sha256": "f42c50bc432a036a2ed6c4b366cf1bea54ddd8a6162f25e4e77cd7309161eb4b"
+      "size": 153971,
+      "sha256": "8e785adf2054f2784e075d551fdd47a754c463bf09490fbc08012077baff2dd3"
     },
     {
       "name": "updater.py",
