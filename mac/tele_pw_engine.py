@@ -1125,27 +1125,67 @@ class TelegramPlaywrightQueue:
             self._headless_pref = bool(headless)
             self._started_at = time.time()
 
+            def _is_ugly_machine_stem(stem: str) -> bool:
+                s = (stem or "").strip()
+                if len(s) < 20:
+                    return False
+                if any(ord(ch) > 127 for ch in s):
+                    return False
+                tokens = [t for t in re.split(r"[\s_\-.]+", s) if t]
+                for tok in tokens:
+                    if re.fullmatch(r"[0-9a-fA-F]+", tok) and (len(tok) >= 6 or tok.isdigit()):
+                        continue
+                    if re.fullmatch(r"[zg]\d{6,}", tok, re.IGNORECASE):
+                        continue
+                    if tok.lower() in ("n", "o", "s", "img", "image", "photo", "fb", "zalo", "tt"):
+                        continue
+                    if re.search(r"[a-zA-Z]{3,}", tok):
+                        return False
+                return True
+
             batch_id = f"tpw_{int(time.time() * 1000)}"
             used_names: Dict[str, int] = {}
             used_out_paths: set = set()
+            path_to_clean_stem: Dict[str, str] = {}
+            short_seq = 1
             for idx, im in enumerate(images):
                 p = Path(str(im.get("path") or "")).expanduser()
                 if not p.is_file():
                     continue
                 row_prompt = str(im.get("prompt") or "").strip() or clean_prompt
                 batch_no = int(im.get("batch_no") or 0)
-                base_stem = p.stem
+                src_key = str(p.resolve()).lower()
+                if src_key in path_to_clean_stem:
+                    base_stem = path_to_clean_stem[src_key]
+                else:
+                    raw_stem = re.sub(r'[\\/:*?"<>|]+', "_", p.stem).strip() or f"anh_{short_seq:02d}"
+                    if _is_ugly_machine_stem(raw_stem):
+                        while True:
+                            cand_base = f"anh_{short_seq:02d}"
+                            short_seq += 1
+                            existing_any = (
+                                (out_dir / f"{cand_base} (1).mp4").is_file()
+                                or (out_dir / f"{cand_base}.mp4").is_file()
+                                or cand_base in path_to_clean_stem.values()
+                            )
+                            if skip_existing or not existing_any:
+                                base_stem = cand_base
+                                break
+                    else:
+                        base_stem = raw_stem
+                    path_to_clean_stem[src_key] = base_stem
+
                 if skip_existing:
                     seen_n = used_names.get(base_stem, 0) + 1
                     used_names[base_stem] = seen_n
-                    out_name = f"{base_stem}.mp4" if seen_n == 1 else f"{base_stem}_{seen_n}.mp4"
+                    out_name = f"{base_stem} ({seen_n}).mp4"
                     out_path = out_dir / out_name
                 else:
-                    # Auto-number cleanly (_2, _3, ...) so the user can generate 2-3+ clips from the SAME image
-                    # both within one batch AND across multiple runs without overwriting or skipping!
+                    # Clean parenthesis numbering: `anh_01 (1).mp4`, `anh_01 (2).mp4`, `anh_01 (3).mp4`
+                    # Auto-groups seamlessly in Tab 1 (Ghép Clip) in exact 1 -> 2 -> 3 order!
                     seq = max(1, used_names.get(base_stem, 0) + 1)
                     while True:
-                        cand_name = f"{base_stem}.mp4" if seq == 1 else f"{base_stem}_{seq}.mp4"
+                        cand_name = f"{base_stem} ({seq}).mp4"
                         cand_path = out_dir / cand_name
                         cand_key = str(cand_path).lower()
                         if cand_key not in used_out_paths and not (cand_path.is_file() and cand_path.stat().st_size > 25000):

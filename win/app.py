@@ -42,7 +42,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.22"
+APP_VERSION = "9.23"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -1141,7 +1141,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.22</span>
+      <span class="sv-ver" id="appVerBadge">v9.23</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3236,17 +3236,33 @@ let telePromptMode = localStorage.getItem("ghepclip_tele_pmode") || "all", teleN
 let teleRotateRaw = _loadRotateRaw("ghepclip_tele_rotate_raw", "ghepclip_tele_rotate_prompts", localStorage.getItem("ghepclip_tele_prompt") || ""), _teleLastRotateCount = 0;
 const TELE_PROMPTS_KEY = "ghepclip_tele_saved_prompts_v1";
 function _getTeleRotateList() { return _parseRotatePromptBlock(teleRotateRaw); }
+function _shortDisplayStem(fname, fallbackIdx) {
+  const s = String(fname || "").replace(/\.[^.]+$/, "").trim();
+  if (!s) return `anh_${String(fallbackIdx).padStart(2, "0")}`;
+  if (s.length < 20 || /[^\x00-\x7F]/.test(s)) return s;
+  const tokens = s.split(/[\s_\-.]+/).filter(Boolean);
+  for (const tok of tokens) {
+    if (/^[0-9a-fA-F]+$/.test(tok) && (tok.length >= 6 || /^\d+$/.test(tok))) continue;
+    if (/^[zg]\d{6,}$/i.test(tok)) continue;
+    if (["n", "o", "s", "img", "image", "photo", "fb", "zalo", "tt"].includes(tok.toLowerCase())) continue;
+    if (/[a-zA-Z]{3,}/.test(tok)) return s;
+  }
+  return `anh_${String(fallbackIdx).padStart(2, "0")}`;
+}
 function _buildTeleDraftRows() {
   const mult = _getTeleClipsPerImg();
   const rotList = telePromptMode === "rotate" ? _getTeleRotateList() : [];
   const rotLen = rotList.length;
   const rows = [];
   let flatIdx = 0;
+  let shortSeq = 1;
   for (let i = 0; i < teleImages.length; i++) {
     const im = teleImages[i];
     if (!Array.isArray(im.clipPrompts)) im.clipPrompts = [im.prompt || ""];
     if (!Array.isArray(im.clipCustom)) im.clipCustom = [Boolean(im._customPrompt)];
-    const stem = (im.name || "").replace(/\.[^.]+$/, "");
+    const rawStem = (im.name || "").replace(/\.[^.]+$/, "");
+    const stem = _shortDisplayStem(im.name, shortSeq);
+    if (stem !== rawStem) shortSeq++;
     for (let k = 0; k < mult; k++) {
       let pText = "";
       let rotSlot = 0;
@@ -3259,7 +3275,7 @@ function _buildTeleDraftRows() {
         else { pText = im.prompt || ""; im.clipPrompts[k] = pText; }
       }
       if (k === 0) { im.prompt = pText; im.rotate_slot = rotSlot; }
-      const outPreview = k === 0 ? `${stem}.mp4` : `${stem}_${k + 1}.mp4`;
+      const outPreview = `${stem} (${k + 1}).mp4`;
       rows.push({ flatIdx, imgIdx: i, clipIdx: k, mult, img: im, prompt: pText, rotate_slot: rotSlot, batch_no: im.batch_no || 0, outPreview });
       flatIdx++;
     }

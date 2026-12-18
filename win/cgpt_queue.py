@@ -109,15 +109,45 @@ class ChatGPTImageQueue:
             self._auto_retry_end = bool(auto_retry_end)
             self._started_at = time.time()
 
+            def _is_ugly_machine_stem(stem: str) -> bool:
+                s = (stem or "").strip()
+                if len(s) < 20:
+                    return False
+                if any(ord(ch) > 127 for ch in s):
+                    return False
+                tokens = [t for t in re.split(r"[\s_\-.]+", s) if t]
+                for tok in tokens:
+                    if re.fullmatch(r"[0-9a-fA-F]+", tok) and (len(tok) >= 6 or tok.isdigit()):
+                        continue
+                    if re.fullmatch(r"[zg]\d{6,}", tok, re.IGNORECASE):
+                        continue
+                    if tok.lower() in ("n", "o", "s", "img", "image", "photo", "fb", "zalo", "tt"):
+                        continue
+                    if re.search(r"[a-zA-Z]{3,}", tok):
+                        return False
+                return True
+
             used: Dict[str, int] = {}
             used_paths: set = set()
+            short_seq = 1
             for idx, img in enumerate(images):
                 src_path = str(img.get("path") or "").strip()
                 if not src_path or not os.path.isfile(src_path):
                     continue
                 item_prompt = str(img.get("prompt") or "").strip() or clean_prompt
                 p = Path(src_path)
-                base = re.sub(r'[\\/:*?"<>|]+', "_", p.stem).strip() or f"anh_{idx + 1:02d}"
+                raw_base = re.sub(r'[\\/:*?"<>|]+', "_", p.stem).strip() or f"anh_{idx + 1:02d}"
+                if _is_ugly_machine_stem(raw_base):
+                    while True:
+                        cand_stem = f"anh_{short_seq:02d}"
+                        cand_path = out_dir / f"{cand_stem}.png"
+                        cand_key = str(cand_path).lower()
+                        short_seq += 1
+                        if skip_existing or (cand_key not in used_paths and not (cand_path.is_file() and cand_path.stat().st_size > 1024)):
+                            base = cand_stem
+                            break
+                else:
+                    base = raw_base
                 kl = base.lower()
                 if skip_existing:
                     if kl in used:
