@@ -2372,10 +2372,17 @@ class TelegramPlaywrightQueue:
         deadline = time.time() + 34.0
         settings_mid = 0
         sent_followup = False
+        wait_tick = 0
 
         while time.time() < deadline:
             if self._stop_flag or self._skip_flag:
                 return ("stopped", "Đã dừng", after_mid)
+            wait_tick += 1
+            if wait_tick % 4 == 1:
+                try:
+                    self._page.evaluate(_JS_SCROLL_CHAT_BOTTOM)
+                except Exception:
+                    pass
             for msg in reversed(self._snapshot_msgs()):
                 if msg["mid"] <= after_mid or not msg["isIn"]:
                     continue
@@ -2403,7 +2410,7 @@ class TelegramPlaywrightQueue:
             self._sleep_cancelable(0.55)
 
         if not settings_mid:
-            return ("started", "", after_mid)
+            return ("failed", "Chưa thấy bảng chọn thông số từ Bot (tránh đứng chờ 5 phút)", after_mid)
 
         self._sleep_cancelable(0.55)
         init_bubble = next((m for m in self._snapshot_msgs() if m["mid"] == settings_mid), None)
@@ -2477,27 +2484,31 @@ class TelegramPlaywrightQueue:
                     btn_label = cur_b["btns"][ci]
             if click_try == 1:
                 self._log(f"  ↳ Đang bấm '{btn_label}'...")
-                # Strategy 1 (100% ToolGrokTele_Mac proven): clean scrollIntoView + DOM .click()
-                try:
-                    self._page.evaluate(_JS_CLICK_BUBBLE_INLINE_BTN, [settings_mid, confirm_idx])
-                except Exception:
-                    pass
-            elif click_try == 2:
-                self._log(f"  ↻ Chưa thấy Bot nhận lệnh — tự bấm lại '{btn_label}' (lần 2/3, Playwright click)...")
-                # Strategy 2: scroll chat bottom + Playwright real pointer click (no force=True so it scrolls clear of chat-input!)
+                # Strategy 1 (proven instant ack on live Telegram Web K): scroll bottom + Playwright real pointer click
+                clicked_native = False
                 try:
                     self._page.evaluate(_JS_SCROLL_CHAT_BOTTOM)
-                    self._sleep_cancelable(0.35)
+                    self._sleep_cancelable(0.25)
                     if bool(self._page.evaluate(_JS_MARK_BUBBLE_INLINE_BTN, [settings_mid, confirm_idx])):
                         loc = self._page.locator('[data-grok-inline-btn="1"]').first
                         if loc.count() > 0:
                             loc.scroll_into_view_if_needed(timeout=3000)
                             loc.click(timeout=4000)
+                            clicked_native = True
                 except Exception:
+                    clicked_native = False
+                if not clicked_native:
                     try:
                         self._page.evaluate(_JS_CLICK_BUBBLE_INLINE_BTN, [settings_mid, confirm_idx])
                     except Exception:
                         pass
+            elif click_try == 2:
+                self._log(f"  ↻ Chưa thấy Bot nhận lệnh — tự bấm lại '{btn_label}' (lần 2/3, DOM click)...")
+                # Strategy 2: clean scrollIntoView + DOM .click()
+                try:
+                    self._page.evaluate(_JS_CLICK_BUBBLE_INLINE_BTN, [settings_mid, confirm_idx])
+                except Exception:
+                    pass
             else:
                 self._log(f"  ↻ Tự bấm lại '{btn_label}' (lần 3/3, bấm toạ độ trực tiếp)...")
                 # Strategy 3: bounding box mouse click + DOM click

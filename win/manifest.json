@@ -1,12 +1,12 @@
 {
-  "version": "9.33",
-  "updated_at": "2026-12-18 21:19:51",
-  "notes": "Sửa dứt điểm lỗi đứng im không bấm nút Tạo Video (từ 1 ảnh + prompt) trên Windows: khôi phục đúng chuẩn bấm của ToolGrokTele_Mac + xác nhận dấu ✓ từng nút thông số (15s/720p) trước khi bấm Tạo + xoay 3 cách bấm khác nhau và KHÔNG bao giờ đứng chờ 5 phút nếu Bot chưa nhận lệnh.",
+  "version": "9.34",
+  "updated_at": "2026-12-18 22:35:51",
+  "notes": "Sửa lỗi bỏ lỡ bảng chọn thông số sau khi gửi ảnh (tự cuộn đáy chat liên tục + không bao giờ đứng chờ 5 phút nếu chưa thấy bảng); ưu tiên Playwright real-click ở lần 1 để Bot nhận lệnh ngay trong 1-2 giây.",
   "files": [
     {
       "name": "app.py",
       "size": 318082,
-      "sha256": "299010d46c659f35c44350951e59bdbd1d664e9267c3303c33f6a38554bb08f6"
+      "sha256": "48219991688f57a2f9baf7c3369a6019ad107d2498b0431c1b0407c8f3af70de"
     },
     {
       "name": "merger.py",
@@ -25,8 +25,8 @@
     },
     {
       "name": "tele_pw_engine.py",
-      "size": 161234,
-      "sha256": "858233080ce34fa59fedcca4595c47661d555d7777dc04fdd5325741d60fbddf"
+      "size": 161660,
+      "sha256": "fb212a2dde6501a74931c22c2acc3ef04b9685b6dee05bd3e5471485f6cf983f"
     },
     {
       "name": "updater.py",
