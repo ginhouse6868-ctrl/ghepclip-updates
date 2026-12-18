@@ -546,8 +546,15 @@ _JS_OPEN_CHAT_FROM_LIST = r"""
     best = rows.find(r => readTitle(r).toLowerCase().includes('grok'));
   }
   if (!best) return '';
+  document.querySelectorAll('[data-grok-open-chat="1"]').forEach(el => el.removeAttribute('data-grok-open-chat'));
+  best.setAttribute('data-grok-open-chat', '1');
   best.scrollIntoView({ block: 'center' });
-  best.click();
+  const r = best.getBoundingClientRect();
+  const opts = { bubbles: true, cancelable: true, view: window, button: 0, buttons: 1, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+  try { best.dispatchEvent(new PointerEvent('pointerdown', opts)); } catch (e) {}
+  try { best.dispatchEvent(new MouseEvent('mousedown', opts)); } catch (e) {}
+  try { best.dispatchEvent(new MouseEvent('mouseup', opts)); } catch (e) {}
+  try { best.click(); } catch (e) {}
   return readTitle(best);
 }
 """
@@ -2525,17 +2532,38 @@ class TelegramPlaywrightQueue:
         kws = spec["chat_keywords"]
         st = self._poll_browser_state()
         cur_title = str(st.get("peerTitle") or "").lower()
-        if st.get("hasChatInput") and any(k in cur_title for k in kws):
+        if st.get("hasChatInput") and st.get("hasAttachBtn") and any(k in cur_title for k in kws):
             return st
         for kw in kws:
             try:
                 picked = str(self._page.evaluate(_JS_OPEN_CHAT_FROM_LIST, kw) or "").strip()
                 if picked:
                     self._log(f"↳ Đang tự chuyển sang khung chat '{picked}'...")
-                    st = self._wait_chat_fully_ready(timeout=15.0, settle_sec=1.3)
+                    # Telegram Web K uses real mousedown on chatlist items -> follow up with Playwright native click if needed
+                    time.sleep(0.6)
+                    st_now = self._poll_browser_state()
+                    if not st_now.get("hasChatInput"):
+                        try:
+                            loc = self._page.locator('[data-grok-open-chat="1"]').first
+                            if loc.count() > 0 and loc.is_visible():
+                                loc.click(timeout=4000)
+                        except Exception:
+                            pass
+                    st = self._wait_chat_fully_ready(timeout=12.0, settle_sec=1.3)
                     cur_title = str(st.get("peerTitle") or "").lower()
                     if st.get("hasChatInput") and any(k in cur_title for k in kws):
                         return st
+            except Exception:
+                pass
+        # Final fallback for Bot 1: navigate directly to remembered Bot URL (#@GrokKian2_bot / #9288807864)
+        if self._bot_profile == "grok_studio":
+            try:
+                target_url = self._resolve_target_url()
+                self._log(f"↳ Tự mở thẳng link Bot '{target_url}'...")
+                self._page.goto(target_url, wait_until="domcontentloaded", timeout=35000)
+                st = self._wait_chat_fully_ready(timeout=18.0, settle_sec=1.5)
+                if st.get("hasChatInput"):
+                    return st
             except Exception:
                 pass
         return st
@@ -3037,7 +3065,7 @@ class TelegramPlaywrightQueue:
                             if self._consecutive_fails == 2:
                                 self._log("↻ Lỗi 2 clip liên tiếp → tự tải lại Telegram Web K để hồi phục kết nối...")
                                 try:
-                                    self._page.reload(wait_until="domcontentloaded", timeout=35000)
+                                    self._page.goto(self._resolve_target_url(), wait_until="domcontentloaded", timeout=35000)
                                     self._wait_chat_fully_ready(timeout=28.0, settle_sec=1.8)
                                     self._ensure_correct_bot_chat()
                                     self._send_chat_text("/cancel")
