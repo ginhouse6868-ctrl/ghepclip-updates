@@ -42,7 +42,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.19"
+APP_VERSION = "9.20"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -1140,7 +1140,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.19</span>
+      <span class="sv-ver" id="appVerBadge">v9.20</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3432,8 +3432,23 @@ const _DOBO_CLOSERS = [
   `người mẫu vừa nói giọng miền nam "Hiếm có bộ nào vừa đẹp vừa thoải mái như vầy, em mặc mà ai cũng hỏi mua ở đâu hết trơn. Đi ngủ thì mát, mặc ở nhà thì bao dễ chịu. Đang còn đủ size nè, ưng thì bấm giỏ hàng góc trái chốt lẹ mấy chế ơi" vừa thay đổi tư thế: ban đầu đứng toàn thân, sau đó chuyển sang góc cận, đưa chiếc áo trên móc vào trước ngực rồi ôm áo vào lòng không lỗi cơ thể, ${_LOCK_OUTFIT_TAIL}`,
   `người mẫu vừa nói giọng miền nam "Bộ này mặc ở nhà thì xinh, ra ngoài lại càng nổi bật, vừa mát mẻ vừa dễ chịu, diện được nhiều dịp lắm nghen! Có bigsize cho chị em mình tha hồ tự tin diện đẹp. Thích màu nào thì bấm giỏ hàng góc trái chốt liền mấy chế ơi!" vừa thay đổi tư thế: ban đầu đứng toàn thân, sau đó chuyển sang góc cận, đưa chiếc áo trên móc vào trước ngực rồi ôm áo vào lòng không lỗi cơ thể, ${_LOCK_OUTFIT_TAIL}`,
 ];
+const _DONGU_OPENERS = [
+  `người mẫu vừa đi vừa nói giọng miền nam "Mấy bà biết cảm giác mua đồ online mà nhận về đẹp hơn tưởng tượng hông? Em đang mê mẩn cái bộ này luôn nè! Mặc lên nhìn trẻ hẳn, vừa sang vừa có gu, mà giá nghe xong chỉ muốn chốt thêm màu nữa. Thiệt chớ, quá đáng mua luôn á!!" vừa thay đổi tư thế: người mẫu đi tới tay vuốt nhẹ áo trên móc, ${_LOCK_OUTFIT_TAIL}`,
+  `người mẫu vừa đi vừa nói giọng miền nam "Quá trời, cái bộ này đẹp dữ thần luôn á mấy bà! Em nghe giá mà giật mình, vừa rẻ vừa xịn xò. Bữa tình cờ đặt thử, ai dè mặc dô ưng ghê luôn! Từ ngày có bộ này là em cứ muốn lấy ra mặc quài luôn á" vừa thay đổi tư thế: người mẫu đi tới tay vuốt nhẹ áo trên móc, ${_LOCK_OUTFIT_TAIL}`,
+  `người mẫu vừa đi vừa nói giọng miền nam "Trời ơi, mấy bữa nay nóng dữ thần, tối nằm xuống là lưng ướt nhẹp, trằn trọc hoài ngủ hông được đúng hông mấy chị? Em hồi trước cũng y chang vậy đó! Từ khi mặc bộ này là khác liền, mềm mát, dễ chịu, nằm ngủ hông bị bí nóng gì hết trơn!" vừa thay đổi tư thế: người mẫu đi tới tay vuốt nhẹ áo trên móc, ${_LOCK_OUTFIT_TAIL}`,
+  `người mẫu vừa đi vừa nói giọng miền nam "Em công nhận bộ này mặc dễ chịu thiệt luôn á mấy bà! Vải mềm mịn, nhẹ tênh, mát người, nằm ngủ cũng thoải mái lắm nha. Nhìn đơn giản vậy thôi chứ mặc lên vừa xinh vừa sang, form rộng rãi mà vẫn gọn gàng lắm nghen!" vừa thay đổi tư thế: người mẫu đi tới tay vuốt nhẹ áo trên móc, ${_LOCK_OUTFIT_TAIL}`,
+  `người mẫu vừa đi vừa nói giọng miền nam "Em kiếm đồ ngủ lâu lắm mới gặp bộ mặc đã vậy luôn á! Chất vải nhẹ, hông bí người mà nhìn vẫn gọn gàng, dễ thương lắm nha mấy chế. Trời nóng mặc cũng dễ chịu, nằm máy lạnh thì càng thích, mặc từ sáng tới tối vẫn thoải mái!" vừa thay đổi tư thế: người mẫu đi tới tay vuốt nhẹ áo trên móc, ${_LOCK_OUTFIT_TAIL}`,
+];
+const _DONGU_CLOSERS = [
+  `người mẫu vừa nói giọng miền nam "Bộ này mặc ở nhà thì xinh, ra ngoài lại càng nổi bật, vừa mát mẻ vừa dễ chịu, diện được nhiều dịp lắm nghen! Có bigsize cho chị em mình tha hồ tự tin diện đẹp. Thích màu nào thì bấm giỏ hàng góc trái chốt liền mấy chế ơi!" vừa thay đổi tư thế: ban đầu đứng toàn thân, sau đó chuyển sang góc cận, đưa chiếc áo trên móc vào trước ngực rồi ôm áo vào lòng không lỗi cơ thể, ${_LOCK_OUTFIT_TAIL}`,
+  `người mẫu vừa nói giọng miền nam "Mặc dô dễ chịu hết sức mấy chị ơi, đi đứng hay ngồi nằm kiểu nào cũng thoải mái. Vải mát, nằm ngủ hông bí, hông hầm nóng gì hết trơn. Form rộng vừa phải, mặc ở nhà hay ra ngoài đều xinh, thích gì đâu luôn á!" vừa thay đổi tư thế: ban đầu đứng toàn thân, sau đó chuyển sang góc cận, đưa chiếc áo trên móc vào trước ngực rồi ôm áo vào lòng không lỗi cơ thể, ${_LOCK_OUTFIT_TAIL}`,
+  `người mẫu vừa nói giọng miền nam "Phôm rộng vừa phải, đi đứng hay nằm ngồi đều thoải mái. Mặc ở nhà, đi ngủ hay ra ngoài cũng đều xinh nha! Đánh giá 5 sao liên tục, chị em bigsize cũng khen đáng mua lắm. Giỏ hàng góc trái kìa, bấm lẹ trước khi hết hàng nghen mấy chế" vừa thay đổi tư thế: ban đầu đứng toàn thân, sau đó chuyển sang góc cận, đưa chiếc áo trên móc vào trước ngực rồi ôm áo vào lòng không lỗi cơ thể, ${_LOCK_OUTFIT_TAIL}`,
+  `người mẫu vừa nói giọng miền nam "Mấy chế mê đồ thoải mái thì phải thử bộ này nha! Đi tới đi lui hay nằm nghỉ cả ngày cũng hông thấy vướng víu gì hết. Mặc thử rồi mới biết ưng cỡ nào, có size cho chị em bigsize luôn! Giỏ hàng góc trái kìa, chốt lẹ mấy bà ơi" vừa thay đổi tư thế: ban đầu đứng toàn thân, sau đó chuyển sang góc cận, đưa chiếc áo trên móc vào trước ngực rồi ôm áo vào lòng không lỗi cơ thể, ${_LOCK_OUTFIT_TAIL}`,
+  `người mẫu vừa nói giọng miền nam "Phải nói là bộ này mặc ưng cái bụng ghê luôn á! Đánh giá 5 sao liên tục, chị em bigsize cũng khen đáng mua lắm. Mặc ở nhà hay đi ngủ đều xinh hết trơn nha! Giỏ hàng góc trái kìa, bấm lẹ trước khi hết hàng nghen mấy chế ơi!" vừa thay đổi tư thế: ban đầu đứng toàn thân, sau đó chuyển sang góc cận, đưa chiếc áo trên móc vào trước ngực rồi ôm áo vào lòng không lỗi cơ thể, ${_LOCK_OUTFIT_TAIL}`,
+];
 const BUILTIN_TELE_PROMPT_PACKS = [
   { name: "Đồ bộ 2 clip (5 cặp • 1 lần up)", clipsPerImg: 2, duration: "15s", mode: "rotate", text: _DOBO_OPENERS.flatMap((op, i) => [op, _DOBO_CLOSERS[i]]).join("\n\n") },
+  { name: "Đồ ngủ 2 clip (5 cặp • 1 lần up)", clipsPerImg: 2, duration: "15s", mode: "rotate", text: _DONGU_OPENERS.flatMap((op, i) => [op, _DONGU_CLOSERS[i]]).join("\n\n") },
 ];
 function applyBuiltinTelePack(i) {
   const p = BUILTIN_TELE_PROMPT_PACKS[i];
