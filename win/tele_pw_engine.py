@@ -1980,6 +1980,18 @@ class TelegramPlaywrightQueue:
 
     def _dismiss_stale_overlays(self) -> None:
         page = self._page
+        try:
+            page.evaluate(
+                """() => {
+                  const dc = document.querySelector('.drops-container');
+                  if (dc) {
+                    dc.classList.remove('is-visible');
+                    try { dc.dispatchEvent(new DragEvent('dragleave', { bubbles: true })); } catch (e) {}
+                  }
+                }"""
+            )
+        except Exception:
+            pass
         for _ in range(2):
             try:
                 has_any = False
@@ -2110,7 +2122,7 @@ class TelegramPlaywrightQueue:
         return None
 
     def _paste_or_drop_image_fallback(self, abs_path: str) -> bool:
-        """Direct DataTransfer Paste/Drop onto Telegram Web K chat (works in ANY language & even behind windows!)."""
+        """Direct DataTransfer Paste onto Telegram Web K chat (never dispatches dragenter so 'Drop files here' overlay never gets stuck!)."""
         try:
             raw = Path(abs_path).read_bytes()
             b64 = base64.b64encode(raw).decode("ascii")
@@ -2129,16 +2141,6 @@ class TelegramPlaywrightQueue:
                     const dt = new DataTransfer();
                     dt.items.add(file);
                     try { inp.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt })); } catch (e) {}
-                  }
-                  const dropTgt = document.querySelector('#column-center .chat.active') || document.querySelector('#column-center') || document.body;
-                  if (dropTgt) {
-                    const dt2 = new DataTransfer();
-                    dt2.items.add(file);
-                    try {
-                      dropTgt.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dt2 }));
-                      dropTgt.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt2 }));
-                      dropTgt.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt2 }));
-                    } catch (e) {}
                   }
                 }""",
                 [b64, mime, fname],
