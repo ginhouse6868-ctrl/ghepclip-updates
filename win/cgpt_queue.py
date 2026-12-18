@@ -115,6 +115,8 @@ class ChatGPTImageQueue:
                     return False
                 if any(ord(ch) > 127 for ch in s):
                     return False
+                if " " not in s and len(s) >= 24 and s.count("_") >= 2 and sum(ch.isdigit() for ch in s) >= 10:
+                    return True
                 tokens = [t for t in re.split(r"[\s_\-.]+", s) if t]
                 for tok in tokens:
                     if re.fullmatch(r"[0-9a-fA-F]+", tok) and (len(tok) >= 6 or tok.isdigit()):

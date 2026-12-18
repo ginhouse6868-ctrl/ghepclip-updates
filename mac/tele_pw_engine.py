@@ -584,13 +584,39 @@ _JS_CLICK_BUBBLE_INLINE_BTN = (
     "([mid, btnIndex]) => {\n"
     + _JS_ACTIVE_CHAT_FN
     + r"""
+  document.querySelectorAll('[data-grok-inline-btn="1"]').forEach(el => el.removeAttribute('data-grok-inline-btn'));
   const root = getActiveChat();
   const b = root.querySelector(`.bubble[data-mid="${mid}"]`) || document.querySelector(`.bubble[data-mid="${mid}"]`);
   if (!b) return false;
   const btns = Array.from(b.querySelectorAll('.reply-markup-button'));
   if (btnIndex < 0 || btnIndex >= btns.length) return false;
-  btns[btnIndex].scrollIntoView({ block: 'center' });
-  btns[btnIndex].click();
+  const target = btns[btnIndex];
+  target.setAttribute('data-grok-inline-btn', '1');
+  target.scrollIntoView({ block: 'center', inline: 'nearest' });
+  const r = target.getBoundingClientRect();
+  const opts = { bubbles: true, cancelable: true, view: window, button: 0, buttons: 1, clientX: r.left + Math.min(r.width / 2, 60), clientY: r.top + r.height / 2 };
+  try { target.dispatchEvent(new PointerEvent('pointerdown', opts)); } catch (e) {}
+  try { target.dispatchEvent(new MouseEvent('mousedown', opts)); } catch (e) {}
+  try { target.dispatchEvent(new MouseEvent('mouseup', opts)); } catch (e) {}
+  try { target.click(); } catch (e) {}
+  return true;
+}
+"""
+)
+
+_JS_MARK_BUBBLE_INLINE_BTN = (
+    "([mid, btnIndex]) => {\n"
+    + _JS_ACTIVE_CHAT_FN
+    + r"""
+  document.querySelectorAll('[data-grok-inline-btn="1"]').forEach(el => el.removeAttribute('data-grok-inline-btn'));
+  const root = getActiveChat();
+  const b = root.querySelector(`.bubble[data-mid="${mid}"]`) || document.querySelector(`.bubble[data-mid="${mid}"]`);
+  if (!b) return false;
+  const btns = Array.from(b.querySelectorAll('.reply-markup-button'));
+  if (btnIndex < 0 || btnIndex >= btns.length) return false;
+  const target = btns[btnIndex];
+  target.setAttribute('data-grok-inline-btn', '1');
+  target.scrollIntoView({ block: 'center', inline: 'nearest' });
   return true;
 }
 """
@@ -1131,6 +1157,9 @@ class TelegramPlaywrightQueue:
                     return False
                 if any(ord(ch) > 127 for ch in s):
                     return False
+                # Long no-space machine ID with >= 10 digits & >= 2 underscores (Zalo/FB/TikTok hashes)
+                if " " not in s and len(s) >= 24 and s.count("_") >= 2 and sum(ch.isdigit() for ch in s) >= 10:
+                    return True
                 tokens = [t for t in re.split(r"[\s_\-.]+", s) if t]
                 for tok in tokens:
                     if re.fullmatch(r"[0-9a-fA-F]+", tok) and (len(tok) >= 6 or tok.isdigit()):
@@ -2343,10 +2372,68 @@ class TelegramPlaywrightQueue:
             return ("failed", "Không tìm thấy nút Tạo Video trên bảng thông số", settings_mid)
 
         trigger_mid = self._max_mid()
-        self._sleep_cancelable(0.4)
-        self._page.evaluate(_JS_CLICK_BUBBLE_INLINE_BTN, [settings_mid, confirm_idx])
-        self._log(f"  ↳ Đã bấm '{bubble['btns'][confirm_idx]}' — đang render Grok...")
-        self._sleep_cancelable(1.4)
+        self._sleep_cancelable(0.55)
+        btn_label = bubble["btns"][confirm_idx]
+        for click_try in range(1, 4):
+            if self._stop_flag or self._skip_flag or self._shutdown_flag:
+                return ("stopped", "Đã dừng", trigger_mid)
+            # Re-read bubble before each attempt in case button index shifted after settings toggle
+            cur_b = next((m for m in self._snapshot_msgs() if m["mid"] == settings_mid), None)
+            if cur_b:
+                ci = find_confirm_create_button(cur_b["btns"], quality=self._quality)
+                if ci >= 0:
+                    confirm_idx = ci
+                    btn_label = cur_b["btns"][ci]
+            if click_try == 1:
+                self._log(f"  ↳ Đang bấm '{btn_label}'...")
+            else:
+                self._log(f"  ↻ Chưa thấy Bot nhận lệnh — tự bấm lại '{btn_label}' (lần {click_try}/3)...")
+            # Try Playwright native click first (most reliable on narrow Windows Chrome!), fallback to JS click
+            clicked_ok = False
+            try:
+                if bool(self._page.evaluate(_JS_MARK_BUBBLE_INLINE_BTN, [settings_mid, confirm_idx])):
+                    loc = self._page.locator('[data-grok-inline-btn="1"]').first
+                    if loc.count() > 0:
+                        loc.click(force=True, timeout=4000)
+                        clicked_ok = True
+            except Exception:
+                clicked_ok = False
+            if not clicked_ok:
+                try:
+                    self._page.evaluate(_JS_CLICK_BUBBLE_INLINE_BTN, [settings_mid, confirm_idx])
+                except Exception:
+                    pass
+
+            # Verify up to 6.5s that the Bot acknowledged (new message OR confirm button disappeared)
+            ack_deadline = time.time() + 6.5
+            confirmed = False
+            while time.time() < ack_deadline:
+                if self._stop_flag or self._skip_flag or self._shutdown_flag:
+                    return ("stopped", "Đã dừng", trigger_mid)
+                snaps_after = self._snapshot_msgs()
+                for m in reversed(snaps_after):
+                    if m["mid"] > trigger_mid and m["isIn"]:
+                        k_a, d_a = classify_bot_text(m["text"], m["btns"])
+                        if k_a == "quota_exhausted":
+                            return ("quota_exhausted", d_a or "Hết lượt / Cần gia hạn", trigger_mid)
+                        if k_a == "rate_limit":
+                            return ("rate_limit", d_a or "Bot báo quá tải", trigger_mid)
+                        if k_a == "failed":
+                            return ("failed", d_a or "Bot báo lỗi", trigger_mid)
+                        if k_a in ("waiting_ack", "progress", "completed") or m["hasVideo"]:
+                            confirmed = True
+                            break
+                if confirmed:
+                    break
+                cur_b2 = next((m for m in snaps_after if m["mid"] == settings_mid), None)
+                if cur_b2 is None or find_confirm_create_button(cur_b2["btns"], quality=self._quality) < 0:
+                    confirmed = True
+                    break
+                self._sleep_cancelable(0.55)
+            if confirmed:
+                self._log(f"  ✓ Bot đã nhận lệnh '{btn_label}' — đang render Grok...")
+                break
+
         try:
             self._page.evaluate(_JS_SCROLL_CHAT_BOTTOM)
         except Exception:

@@ -1,12 +1,12 @@
 {
-  "version": "9.25",
-  "updated_at": "2026-12-18 17:52:43",
+  "version": "9.26",
+  "updated_at": "2026-12-18 18:09:36",
   "notes": "--notes",
   "files": [
     {
       "name": "app.py",
-      "size": 308130,
-      "sha256": "f1322e7a35b629bfba51b2a795749ea0e0726881baa64697ec68fe7831f6235e"
+      "size": 308352,
+      "sha256": "5a7217398a8da9290e763508801c953d72822aabc6050f36f9f1337f52d22752"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 30147,
-      "sha256": "0bdc3ddb9737d5fcf73b7dd7854e8b9dacfe604cb6634a0e8d39bd062f926cc7"
+      "size": 30291,
+      "sha256": "cff87af529c9911a9e9b2797d0def7f857dec8b5b60d2783551021d2247c6a83"
     },
     {
       "name": "tele_grok.py",
@@ -25,8 +25,8 @@
     },
     {
       "name": "tele_pw_engine.py",
-      "size": 144080,
-      "sha256": "e5a784e5510c56f4a8783b53589a3bda667fda9a2cad50e7ef5f98710b76c506"
+      "size": 148843,
+      "sha256": "449f415b3ceba14af689e62b6346770a53b6ec0c39e90a765bb66cf49ffd8e30"
     },
     {
       "name": "updater.py",

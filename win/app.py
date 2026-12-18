@@ -42,7 +42,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.25"
+APP_VERSION = "9.26"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -1141,7 +1141,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.25</span>
+      <span class="sv-ver" id="appVerBadge">v9.26</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3240,6 +3240,9 @@ function _shortDisplayStem(fname, fallbackIdx) {
   const s = String(fname || "").replace(/\.[^.]+$/, "").trim();
   if (!s) return `anh_${String(fallbackIdx).padStart(2, "0")}`;
   if (s.length < 20 || /[^\x00-\x7F]/.test(s)) return s;
+  const digits = (s.match(/\d/g) || []).length;
+  const unders = (s.match(/_/g) || []).length;
+  if (!s.includes(" ") && s.length >= 24 && unders >= 2 && digits >= 10) return `anh_${String(fallbackIdx).padStart(2, "0")}`;
   const tokens = s.split(/[\s_\-.]+/).filter(Boolean);
   for (const tok of tokens) {
     if (/^[0-9a-fA-F]+$/.test(tok) && (tok.length >= 6 || /^\d+$/.test(tok))) continue;
