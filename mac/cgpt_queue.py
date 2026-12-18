@@ -8,6 +8,7 @@ running inside the user's own logged-in chatgpt.com tab — $0 API cost.
 from __future__ import annotations
 
 import base64
+import hashlib
 import os
 import re
 import shutil
@@ -64,6 +65,8 @@ class ChatGPTImageQueue:
         self._current_idx = -1
         self._items: List[Dict[str, Any]] = []
         self._logs: List[str] = []
+        self._saved_hashes: Dict[str, str] = {}
+        self._force_new_chat_next = False
 
     def _log(self, msg: str) -> None:
         ts = time.strftime("%H:%M:%S")
@@ -263,8 +266,9 @@ class ChatGPTImageQueue:
             )
             self._current_idx = next_item["index"]
 
-            forced_new = bool(next_item.get("force_new_chat"))
+            forced_new = bool(next_item.get("force_new_chat")) or bool(self._force_new_chat_next)
             next_item["force_new_chat"] = False
+            self._force_new_chat_next = False
             need_new_chat = forced_new or bool(
                 self._new_chat_every > 0 and done_or_err_cnt > 0 and (done_or_err_cnt % self._new_chat_every == 0)
             )
@@ -319,6 +323,17 @@ class ChatGPTImageQueue:
             if target is None:
                 raise ValueError("Không tìm thấy tác vụ tương ứng.")
 
+            img_sha = hashlib.sha256(raw).hexdigest()
+            prev_owner = self._saved_hashes.get(img_sha)
+            if prev_owner and prev_owner != target["output_name"]:
+                # Duplicate output detected (stale/shifted turn from ChatGPT) -> reject & force fresh chat!
+                target["status"] = "error"
+                target["force_new_chat"] = True
+                self._force_new_chat_next = True
+                target["message"] = f"Phát hiện ảnh trùng {prev_owner} — tự mở chat mới vẽ lại cuối lượt!"
+                self._log(f"⚠ Chặn lưu nhầm {target['output_name']} (trùng dữ liệu với {prev_owner}) — sẽ vẽ lại ở chat mới!")
+                return {"ok": False, "error": f"Ảnh trùng {prev_owner}, đã chặn lưu nhầm để vẽ lại ở chat mới."}
+
             out_path = Path(target["output_path"])
             ext = ".png"
             if "webp" in mime.lower() or raw[:4] == b"RIFF":
@@ -334,6 +349,7 @@ class ChatGPTImageQueue:
             tmp_path = out_path.parent / f".tmp_{out_path.name}"
             tmp_path.write_bytes(raw)
             os.replace(tmp_path, out_path)
+            self._saved_hashes[img_sha] = out_path.name
 
             elapsed = round(max(0.1, time.time() - (target["started_at"] or time.time())), 1)
             size_kb = round(len(raw) / 1024.0, 1)
@@ -404,7 +420,8 @@ class ChatGPTImageQueue:
                     except Exception:
                         pass
             else:
-                self._log(f"✗ Tấm lỗi: {error_msg}")
+                self._force_new_chat_next = True
+                self._log(f"✗ Tấm lỗi: {error_msg} (tấm kế sẽ tự mở chat mới để không bao giờ lệch mẫu!)")
                 if not any(x["status"] in ("pending", "running") for x in self._items):
                     if not self._maybe_trigger_end_retry_locked():
                         self._running = False

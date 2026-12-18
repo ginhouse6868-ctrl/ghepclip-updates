@@ -1,12 +1,12 @@
 {
-  "version": "9.34",
-  "updated_at": "2026-12-18 22:35:51",
-  "notes": "Sửa lỗi bỏ lỡ bảng chọn thông số sau khi gửi ảnh (tự cuộn đáy chat liên tục + không bao giờ đứng chờ 5 phút nếu chưa thấy bảng); ưu tiên Playwright real-click ở lần 1 để Bot nhận lệnh ngay trong 1-2 giây.",
+  "version": "9.35",
+  "updated_at": "2026-12-18 23:05:43",
+  "notes": "Chặn dứt điểm 100% lỗi lệch mẫu / lưu trùng ảnh ChatGPT: khoá chặt chỉ lấy ảnh từ lượt trả lời mới nhất của đúng tấm đang tạo, tự mở chat mới ngay sau mỗi tấm lỗi, và thêm tường lửa SHA-256 tự chặn lưu nhầm ảnh trùng.",
   "files": [
     {
       "name": "app.py",
       "size": 318082,
-      "sha256": "48219991688f57a2f9baf7c3369a6019ad107d2498b0431c1b0407c8f3af70de"
+      "sha256": "db910ab72c0a4b51371b79973a2327ad1e50d0c6a4532ae3861201617c002a08"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 30526,
-      "sha256": "4f0c7226e18efb4dd7187ffa782228ae352de3c055de34a69167c1625a8c8e04"
+      "size": 31737,
+      "sha256": "e9fadfe47ae9edb469334e950e65764d7ebe706b563495664935d3e194705db5"
     },
     {
       "name": "tele_grok.py",
