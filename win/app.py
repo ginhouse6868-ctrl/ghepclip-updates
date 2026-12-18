@@ -42,7 +42,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.21"
+APP_VERSION = "9.22"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -1141,7 +1141,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.21</span>
+      <span class="sv-ver" id="appVerBadge">v9.22</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3136,7 +3136,7 @@ function _syncCgptTable(items) {
   const structKey = items.map(it => it.task_id).join("|");
   if (structKey !== cgptTableKey) {
     cgptTableKey = structKey;
-    tbody.innerHTML = items.map(it => `<tr data-task-id="${escapeHtml(it.task_id)}" class="row-${escapeHtml(it.status)}"><td class="qt-idx">${it.index+1}</td><td><img class="qt-thumb" loading="lazy" src="/api/image?path=${encodeURIComponent(it.image_path)}" alt="" onclick="previewFullImage('${encodeURIComponent(it.image_path)}','${encodeURIComponent(it.image_name)}')" /></td><td><div class="qt-fname" title="${escapeHtml(it.image_name)}">${escapeHtml(it.image_name)}</div><div class="qt-sub">→ ${escapeHtml(it.output_name)}</div>${_batchBadgeHtml(it.batch_no)}</td><td><textarea class="qt-prompt" rows="3" data-task-id="${escapeHtml(it.task_id)}" data-status="${escapeHtml(it.status)}" onblur="onCgptServerPromptBlur('${escapeHtml(it.task_id)}', this.value)">${escapeHtml(it.prompt || "")}</textarea></td><td data-cell="status">${_formatStatusBadge(it.status, it.message)}</td><td data-cell="output" data-out-key="${escapeHtml(it.status + ":" + it.output_path)}">${_renderCgptOutputCell(it)}</td><td data-cell="actions"><div class="qt-act-btns"><button class="qt-act-btn retry" title="Tạo lại riêng dòng ảnh này" onclick="retryCgptSingle('${escapeHtml(it.task_id)}')">↻</button></div></td></tr>`).join("");
+    tbody.innerHTML = items.map(it => `<tr data-task-id="${escapeHtml(it.task_id)}" class="row-${escapeHtml(it.status)}"><td class="qt-idx">${it.index+1}</td><td><img class="qt-thumb" loading="lazy" src="/api/image?path=${encodeURIComponent(it.image_path)}" alt="" onclick="previewFullImage('${encodeURIComponent(it.image_path)}','${encodeURIComponent(it.image_name)}')" /></td><td><div class="qt-fname" title="${escapeHtml(it.image_name)}">${escapeHtml(it.image_name)}</div><div class="qt-sub">→ ${escapeHtml(it.output_name)}</div>${_batchBadgeHtml(it.batch_no)}</td><td><textarea class="qt-prompt" rows="3" data-task-id="${escapeHtml(it.task_id)}" data-status="${escapeHtml(it.status)}" onblur="onCgptServerPromptBlur('${escapeHtml(it.task_id)}', this.value)">${escapeHtml(it.prompt || "")}</textarea></td><td data-cell="status">${_formatStatusBadge(it.status, it.message)}</td><td data-cell="output" data-out-key="${escapeHtml(it.status + ":" + it.output_path)}">${_renderCgptOutputCell(it)}</td><td data-cell="actions"><div class="qt-act-btns"><button class="qt-act-btn retry" title="Tạo lại riêng dòng ảnh này" onclick="retryCgptSingle('${escapeHtml(it.task_id)}')">↻</button><button class="qt-act-btn del" title="Xoá bỏ ảnh này khỏi danh sách" onclick="deleteCgptServerItem('${escapeHtml(it.task_id)}')">✕</button></div></td></tr>`).join("");
     return;
   }
   items.forEach(it => {
@@ -3191,6 +3191,14 @@ async function pollCgptStatus() {
 async function retryCgptSingle(taskId) {
   const ta = document.querySelector(`#cgptTableBody textarea[data-task-id="${CSS.escape(taskId)}"]`);
   try { await api("/api/cgpt/retry_single", { task_id: taskId, prompt: ta ? ta.value.trim() : "" }); startCgptStatusPolling(); } catch (e) { alert(e.message); }
+}
+async function deleteCgptServerItem(taskId) {
+  try {
+    const s = await api("/api/cgpt/delete_item", { task_id: taskId });
+    cgptTableKey = "";
+    if (!s.total) { cgptHasServerSession = false; cgptImages = []; renderCgptImages(); }
+    else pollCgptStatus();
+  } catch (e) { alert(e.message); }
 }
 async function togglePauseCgpt() { try { await api(cgptLastPaused ? "/api/cgpt/resume" : "/api/cgpt/pause", {}); pollCgptStatus(); } catch (e) {} }
 async function skipCgptCurrent() { try { await api("/api/cgpt/skip", {}); pollCgptStatus(); } catch (e) {} }
@@ -3627,7 +3635,7 @@ function _syncTeleTable(items) {
   const structKey = items.map(it => it.task_id).join("|");
   if (structKey !== teleTableKey) {
     teleTableKey = structKey;
-    tbody.innerHTML = items.map(it => `<tr data-task-id="${escapeHtml(it.task_id)}" class="row-${escapeHtml(it.status)}"><td class="qt-idx">${it.index+1}</td><td><img class="qt-thumb" loading="lazy" src="/api/image?path=${encodeURIComponent(it.image_path)}" alt="" onclick="previewFullImage('${encodeURIComponent(it.image_path)}','${encodeURIComponent(it.image_name)}')" /></td><td><div class="qt-fname" title="${escapeHtml(it.image_name)}">${escapeHtml(it.image_name)}</div><div class="qt-sub">→ ${escapeHtml(it.output_name)}</div>${_batchBadgeHtml(it.batch_no)}</td><td><textarea class="qt-prompt" rows="3" data-task-id="${escapeHtml(it.task_id)}" data-status="${escapeHtml(it.status)}" onblur="onTeleServerPromptBlur('${escapeHtml(it.task_id)}', this.value)">${escapeHtml(it.prompt || "")}</textarea></td><td data-cell="status">${_formatStatusBadge(it.status, it.message)}</td><td data-cell="output" data-out-key="${escapeHtml(it.status + ":" + it.output_path)}">${_renderTeleOutputCell(it)}</td><td data-cell="actions"><div class="qt-act-btns"><button class="qt-act-btn retry" title="Tạo lại riêng video dòng này" onclick="retryTeleSingle('${escapeHtml(it.task_id)}')">↻</button></div></td></tr>`).join("");
+    tbody.innerHTML = items.map(it => `<tr data-task-id="${escapeHtml(it.task_id)}" class="row-${escapeHtml(it.status)}"><td class="qt-idx">${it.index+1}</td><td><img class="qt-thumb" loading="lazy" src="/api/image?path=${encodeURIComponent(it.image_path)}" alt="" onclick="previewFullImage('${encodeURIComponent(it.image_path)}','${encodeURIComponent(it.image_name)}')" /></td><td><div class="qt-fname" title="${escapeHtml(it.image_name)}">${escapeHtml(it.image_name)}</div><div class="qt-sub">→ ${escapeHtml(it.output_name)}</div>${_batchBadgeHtml(it.batch_no)}</td><td><textarea class="qt-prompt" rows="3" data-task-id="${escapeHtml(it.task_id)}" data-status="${escapeHtml(it.status)}" onblur="onTeleServerPromptBlur('${escapeHtml(it.task_id)}', this.value)">${escapeHtml(it.prompt || "")}</textarea></td><td data-cell="status">${_formatStatusBadge(it.status, it.message)}</td><td data-cell="output" data-out-key="${escapeHtml(it.status + ":" + it.output_path)}">${_renderTeleOutputCell(it)}</td><td data-cell="actions"><div class="qt-act-btns"><button class="qt-act-btn retry" title="Tạo lại riêng video dòng này" onclick="retryTeleSingle('${escapeHtml(it.task_id)}')">↻</button><button class="qt-act-btn del" title="Xoá bỏ dòng ảnh này khỏi hàng đợi" onclick="deleteTeleServerItem('${escapeHtml(it.task_id)}')">✕</button></div></td></tr>`).join("");
     return;
   }
   items.forEach(it => {
@@ -3680,6 +3688,14 @@ async function pollTeleStatus() {
 async function retryTeleSingle(taskId) {
   const ta = document.querySelector(`#teleTableBody textarea[data-task-id="${CSS.escape(taskId)}"]`);
   try { await api("/api/tele_web/retry_single", { task_id: taskId, prompt: ta ? ta.value.trim() : "" }); startTeleStatusPolling(); } catch (e) { alert(e.message); }
+}
+async function deleteTeleServerItem(taskId) {
+  try {
+    const s = await api("/api/tele_web/delete_item", { task_id: taskId });
+    teleTableKey = "";
+    if (!s.total) { teleHasServerSession = false; teleImages = []; renderTeleImages(); }
+    else pollTeleStatus();
+  } catch (e) { alert(e.message); }
 }
 async function togglePauseTele() { try { await api(teleLastPaused ? "/api/tele_web/resume" : "/api/tele_web/pause", {}); pollTeleStatus(); } catch (e) {} }
 async function skipTeleCurrent() { try { await api("/api/tele_web/skip", {}); pollTeleStatus(); } catch (e) {} }
@@ -4193,6 +4209,10 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                 self._send_json(CGPT_QUEUE.retry_single(task_id=str(body.get("task_id") or ""), new_prompt=str(body.get("prompt") or "")))
                 return
 
+            if parsed.path == "/api/cgpt/delete_item":
+                self._send_json(CGPT_QUEUE.delete_item(task_id=str(body.get("task_id") or "")))
+                return
+
             if parsed.path == "/api/cgpt/update_item_prompt":
                 self._send_json(CGPT_QUEUE.update_item_prompt(task_id=str(body.get("task_id") or ""), prompt=str(body.get("prompt") or "")))
                 return
@@ -4271,6 +4291,10 @@ class GhepClipHandler(BaseHTTPRequestHandler):
 
             if parsed.path == "/api/tele_web/retry_single":
                 self._send_json(TELE_PW.retry_single(task_id=str(body.get("task_id") or ""), new_prompt=str(body.get("prompt") or "")))
+                return
+
+            if parsed.path == "/api/tele_web/delete_item":
+                self._send_json(TELE_PW.delete_item(task_id=str(body.get("task_id") or "")))
                 return
 
             if parsed.path == "/api/tele_web/update_item_prompt":

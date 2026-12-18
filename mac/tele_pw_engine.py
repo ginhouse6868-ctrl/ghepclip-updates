@@ -1308,6 +1308,24 @@ class TelegramPlaywrightQueue:
             self._cmd_queue.put(("run_batch", None))
         return self.status()
 
+    def delete_item(self, task_id: str) -> Dict[str, Any]:
+        with self._lock:
+            target = next((it for it in self._items if it.task_id == task_id), None)
+            if target is None:
+                return self._snapshot_locked()
+            if target.status == "running":
+                self._skip_flag = True
+            self._items = [it for it in self._items if it.task_id != task_id]
+            for idx, it in enumerate(self._items):
+                it.index = idx
+            if not self._items:
+                self._running = False
+                self._done = False
+                self._paused = False
+            self._logs.append(f"[{time.strftime('%H:%M:%S')}] 🗑 Đã xoá bỏ dòng: {target.image_name}")
+            self._save_queue_state_locked()
+            return self._snapshot_locked()
+
     def clear_done(self) -> Dict[str, Any]:
         with self._lock:
             self._items = [it for it in self._items if it.status not in ("done", "skipped")]

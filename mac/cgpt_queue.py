@@ -406,6 +406,21 @@ class ChatGPTImageQueue:
             self._log(f"↻ Chạy lại riêng tấm #{target['index'] + 1}: {target['image_name']}...")
             return self._snapshot_locked()
 
+    def delete_item(self, task_id: str) -> Dict[str, Any]:
+        with self._lock:
+            target = next((it for it in self._items if it["task_id"] == task_id), None)
+            if target is None:
+                return self._snapshot_locked()
+            self._items = [it for it in self._items if it["task_id"] != task_id]
+            for idx, it in enumerate(self._items):
+                it["index"] = idx
+            if not self._items:
+                self._running = False
+                self._done = False
+                self._paused = False
+            self._log(f"🗑 Đã xoá bỏ tấm: {target['image_name']}")
+            return self._snapshot_locked()
+
     def retry_failed(self) -> Dict[str, Any]:
         with self._lock:
             failed_items = [it for it in self._items if it["status"] == "error"]

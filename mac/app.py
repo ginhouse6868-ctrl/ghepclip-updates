@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.21"
+APP_VERSION = "9.22"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -2863,7 +2863,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.21</span>
+      <span class="sv-ver" id="appVerBadge">v9.22</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -6315,6 +6315,7 @@ function _syncCgptTable(items, isRunning) {
         <td data-cell="actions">
           <div class="qt-act-btns">
             <button class="qt-act-btn retry" title="Tạo lại riêng dòng ảnh này (theo Prompt đang hiện)" onclick="retryCgptSingle('${escapeHtml(it.task_id)}')">↻</button>
+            <button class="qt-act-btn del" title="Xoá bỏ ảnh này khỏi danh sách" onclick="deleteCgptServerItem('${escapeHtml(it.task_id)}')">✕</button>
           </div>
         </td>
       </tr>
@@ -6456,6 +6457,19 @@ async function retryCgptSingle(taskId) {
   try {
     await api("/api/cgpt/retry_single", { task_id: taskId, prompt: newPrompt });
     startCgptStatusPolling();
+  } catch (e) { alert(e.message); }
+}
+async function deleteCgptServerItem(taskId) {
+  try {
+    const s = await api("/api/cgpt/delete_item", { task_id: taskId });
+    cgptTableKey = "";
+    if (!s.total) {
+      cgptHasServerSession = false;
+      cgptImages = [];
+      renderCgptImages();
+    } else {
+      pollCgptStatus();
+    }
   } catch (e) { alert(e.message); }
 }
 
@@ -7440,6 +7454,7 @@ function _syncTeleTable(items) {
         <td data-cell="actions">
           <div class="qt-act-btns">
             <button class="qt-act-btn retry" title="Tạo lại riêng video dòng này" onclick="retryTeleSingle('${escapeHtml(it.task_id)}')">↻</button>
+            <button class="qt-act-btn del" title="Xoá bỏ dòng ảnh này khỏi hàng đợi" onclick="deleteTeleServerItem('${escapeHtml(it.task_id)}')">✕</button>
           </div>
         </td>
       </tr>
@@ -7570,6 +7585,19 @@ async function retryTeleSingle(taskId) {
   try {
     await api("/api/tele_web/retry_single", { task_id: taskId, prompt: newPrompt });
     startTeleStatusPolling();
+  } catch (e) { alert(e.message); }
+}
+async function deleteTeleServerItem(taskId) {
+  try {
+    const s = await api("/api/tele_web/delete_item", { task_id: taskId });
+    teleTableKey = "";
+    if (!s.total) {
+      teleHasServerSession = false;
+      teleImages = [];
+      renderTeleImages();
+    } else {
+      pollTeleStatus();
+    }
   } catch (e) { alert(e.message); }
 }
 
@@ -8177,6 +8205,10 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                 )
                 return
 
+            if parsed.path == "/api/cgpt/delete_item":
+                self._send_json(CGPT_QUEUE.delete_item(task_id=str(body.get("task_id") or "")))
+                return
+
             if parsed.path == "/api/cgpt/update_item_prompt":
                 self._send_json(
                     CGPT_QUEUE.update_item_prompt(
@@ -8297,6 +8329,10 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                         new_prompt=str(body.get("prompt") or ""),
                     )
                 )
+                return
+
+            if parsed.path == "/api/tele_web/delete_item":
+                self._send_json(TELE_PW.delete_item(task_id=str(body.get("task_id") or "")))
                 return
 
             if parsed.path == "/api/tele_web/update_item_prompt":
