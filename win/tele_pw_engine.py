@@ -1718,7 +1718,13 @@ class TelegramPlaywrightQueue:
         self._log(f"🌐 Đang mở Telegram Web K ({mode_lbl})...")
 
         self._pw = sync_playwright().start()
-        launch_args = ["--disable-blink-features=AutomationControlled"]
+        launch_args = [
+            "--disable-blink-features=AutomationControlled",
+            "--disable-dev-shm-usage",
+            "--disable-background-timer-throttling",
+            "--disable-backgrounding-occluded-windows",
+            "--disable-renderer-backgrounding",
+        ]
         if headless or sys.platform == "darwin":
             launch_args.append("--window-size=1360,860")
         else:
@@ -2311,7 +2317,16 @@ class TelegramPlaywrightQueue:
             cap_input.click(timeout=5000)
             time.sleep(0.25)
             page.keyboard.insert_text(clean_prompt)
-            time.sleep(0.45)
+            time.sleep(0.35)
+            try:
+                cur_txt = (cap_input.inner_text(timeout=2000) or "").strip()
+                if len(cur_txt) < min(12, len(clean_prompt)):
+                    cap_input.click(force=True, timeout=3000)
+                    time.sleep(0.2)
+                    page.keyboard.insert_text(clean_prompt)
+                    time.sleep(0.35)
+            except Exception:
+                pass
 
         def _click_popup_send() -> bool:
             for sel in (
@@ -2324,7 +2339,10 @@ class TelegramPlaywrightQueue:
                 loc = page.locator(sel).first
                 try:
                     if loc.count() > 0 and loc.is_visible():
-                        loc.click(timeout=4000)
+                        try:
+                            loc.click(timeout=4000)
+                        except Exception:
+                            loc.click(force=True, timeout=4000)
                         return True
                 except Exception:
                     continue
@@ -2512,6 +2530,13 @@ class TelegramPlaywrightQueue:
             if self._stop_flag or self._shutdown_flag or self._skip_flag:
                 return ("stopped", 0, "Đã dừng/bỏ qua")
 
+            if not self._is_page_alive():
+                with self._lock:
+                    item.message = "🔄 Chrome Telegram vừa tắt — đang tự mở lại nhận video..."
+                if not self._recover_dead_browser_if_needed():
+                    return ("failed", 0, "Target page, context or browser has been closed")
+                self._sleep_cancelable(1.2)
+
             tick += 1
             if tick % 4 == 0:
                 try:
@@ -2609,6 +2634,11 @@ class TelegramPlaywrightQueue:
         for attempt in range(1, 4):
             if self._stop_flag or self._shutdown_flag or self._skip_flag:
                 raise RuntimeError("Đã dừng/bỏ qua")
+
+            if not self._is_page_alive():
+                if not self._recover_dead_browser_if_needed():
+                    raise RuntimeError("Target page, context or browser has been closed")
+            page = self._page
 
             download = None
             try:
@@ -2746,12 +2776,16 @@ class TelegramPlaywrightQueue:
                 if attempt < 3 and not self._stop_flag and not self._shutdown_flag and not self._skip_flag:
                     self._log(f"  ↻ Thử tải lại video #{video_mid} (lần {attempt + 1}/3)...")
                     if attempt == 2:
-                        # After Mac/Win sleep, Telegram Web K's media Service Worker can go stale -> reload chat ONCE and still download the SAME finished video_mid!
-                        self._log("  ↻ Tự làm mới trang Telegram Web K (khắc phục ngủ máy) rồi tải tiếp đúng video vừa tạo...")
+                        # After Mac/Win sleep or browser crash, refresh Telegram Web K ONCE and still download the SAME finished video_mid!
+                        self._log("  ↻ Tự làm mới trang Telegram Web K rồi tải tiếp đúng video vừa tạo...")
                         try:
-                            self._page.goto(self._resolve_target_url(), wait_until="domcontentloaded", timeout=35000)
-                            self._wait_chat_fully_ready(timeout=20.0, settle_sec=1.5)
-                            self._ensure_correct_bot_chat()
+                            if not self._is_page_alive():
+                                self._recover_dead_browser_if_needed()
+                            else:
+                                self._page.goto(self._resolve_target_url(), wait_until="domcontentloaded", timeout=35000)
+                                self._wait_chat_fully_ready(timeout=20.0, settle_sec=1.5)
+                                self._ensure_correct_bot_chat()
+                            page = self._page
                         except Exception:
                             pass
                     try:
@@ -3085,6 +3119,55 @@ class TelegramPlaywrightQueue:
                     return retry_list[0]
             return None
 
+    def _wait_for_network_if_offline(self) -> bool:
+        """If Wi-Fi/internet drops mid-batch, wait patiently (up to 45m) until online & reload Telegram cleanly."""
+        if not self._is_page_alive():
+            return True
+        try:
+            net = self._page.evaluate(
+                """() => {
+                  const online = navigator.onLine !== false;
+                  const topTxt = ((document.querySelector('.chat-info, .topbar, #column-left .sidebar-header') || {}).innerText || '').toLowerCase();
+                  const waitingNet = topTxt.includes('waiting for network') || topTxt.includes('đang chờ mạng');
+                  return { online, waitingNet };
+                }"""
+            ) or {}
+        except Exception:
+            return True
+        if net.get("online", True) and not net.get("waitingNet", False):
+            return True
+
+        self._log("📡 Phát hiện mất mạng Wi-Fi — đang tự chờ có mạng lại để chạy tiếp (không làm lỗi clip)...")
+        wait_until = time.time() + 2700.0  # up to 45 minutes
+        while time.time() < wait_until and not self._stop_flag and not self._shutdown_flag:
+            if not self._sleep_cancelable(5.0):
+                return False
+            if not self._is_page_alive():
+                if self._recover_dead_browser_if_needed():
+                    return True
+                continue
+            try:
+                net2 = self._page.evaluate(
+                    """() => {
+                      const online = navigator.onLine !== false;
+                      const topTxt = ((document.querySelector('.chat-info, .topbar, #column-left .sidebar-header') || {}).innerText || '').toLowerCase();
+                      const waitingNet = topTxt.includes('waiting for network') || topTxt.includes('đang chờ mạng');
+                      return { online, waitingNet };
+                    }"""
+                ) or {}
+                if net2.get("online", True) and not net2.get("waitingNet", False):
+                    self._log("📶 Đã có mạng Wi-Fi trở lại! Đang tải lại Telegram Web K để chạy tiếp...")
+                    try:
+                        self._page.goto(self._resolve_target_url(), wait_until="domcontentloaded", timeout=35000)
+                        self._wait_chat_fully_ready(timeout=28.0, settle_sec=1.8)
+                        self._ensure_correct_bot_chat()
+                    except Exception:
+                        pass
+                    return True
+            except Exception:
+                continue
+        return False
+
     def _recover_dead_browser_if_needed(self) -> bool:
         """If Playwright Chrome/page was closed or crashed mid-batch, automatically relaunch & re-enter Bot chat."""
         if self._is_page_alive():
@@ -3136,10 +3219,24 @@ class TelegramPlaywrightQueue:
 
             self._poll_browser_state()
             self._consecutive_fails = 0
+            clips_since_reload = 0
 
             while not self._stop_flag and not self._shutdown_flag:
                 if not self._wait_if_paused():
                     break
+                if not self._wait_for_network_if_offline():
+                    if not self._stop_flag and not self._shutdown_flag:
+                        self.pause("Mất mạng Wi-Fi quá lâu — hãy kiểm tra kết nối mạng rồi bấm Tiếp tục.")
+                    continue
+                if clips_since_reload >= 12 and self._is_page_alive():
+                    clips_since_reload = 0
+                    self._log("🧹 Tự làm mới nhẹ Telegram Web K sau 12 clip để xả RAM & tránh sập Chrome...")
+                    try:
+                        self._page.goto(self._resolve_target_url(), wait_until="domcontentloaded", timeout=35000)
+                        self._wait_chat_fully_ready(timeout=25.0, settle_sec=1.6)
+                        self._ensure_correct_bot_chat()
+                    except Exception:
+                        self._recover_dead_browser_if_needed()
                 # Guard against low disk space BEFORE sending to Bot (saves Bot quota & avoids canceled downloads!)
                 free_out_mb = _free_disk_mb(self._output_dir)
                 free_home_mb = _free_disk_mb(str(self._profile_dir))
@@ -3302,6 +3399,7 @@ class TelegramPlaywrightQueue:
                             self._save_queue_state_locked()
                         self._log(f"✓ Đã lưu {saved.name} ({size_mb} MB • {elapsed}s)")
                         self._consecutive_fails = 0
+                        clips_since_reload += 1
                         clip_succeeded = True
                         break
                     except Exception as exc:

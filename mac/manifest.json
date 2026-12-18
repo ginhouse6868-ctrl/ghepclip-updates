@@ -1,12 +1,12 @@
 {
-  "version": "9.31",
-  "updated_at": "2026-12-18 20:49:11",
-  "notes": "Sửa dứt điểm lỗi 'Target page, context or browser has been closed' giữa chừng: tự động mở lại cửa sổ Chrome Telegram Web K + vào đúng khung chat Bot và chạy tiếp clip ngay không làm lỗi dây chuyền; nếu không tự mở lại được sẽ lập tức hú chuông báo lỗi.",
+  "version": "9.32",
+  "updated_at": "2026-12-18 21:06:17",
+  "notes": "Chống lỗi toàn diện v9.32: tự mở lại Chrome Telegram nếu bị đóng/sập ở mọi bước (kể cả đang chờ render 300s & đang tải MP4), tự chờ có Wi-Fi lại rồi chạy tiếp, tự xả RAM Telegram mỗi 12 clip chống sập Chrome trên Win, xác nhận gõ đủ Prompt & bấm Gửi chắc chắn, và chống Windows/Mac bóp hiệu năng Chrome khi chạy nền.",
   "files": [
     {
       "name": "app.py",
       "size": 375927,
-      "sha256": "4edd33df352248cb88c409de51b8d064d6f315e9f8ce51ae50d5a66ade2b9a22"
+      "sha256": "30c798ffe4d88a3282d23a42cf3276ae0ab94dcb38cb1227767c68b355fc8f64"
     },
     {
       "name": "merger.py",
@@ -25,8 +25,8 @@
     },
     {
       "name": "tele_pw_engine.py",
-      "size": 153971,
-      "sha256": "8e785adf2054f2784e075d551fdd47a754c463bf09490fbc08012077baff2dd3"
+      "size": 159116,
+      "sha256": "c608c7ab9f0ed178cc0afa0f26a016af87aa9d31cb465b0d004c299c8c4e242e"
     },
     {
       "name": "updater.py",
