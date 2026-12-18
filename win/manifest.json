@@ -1,12 +1,12 @@
 {
-  "version": "9.15",
-  "updated_at": "2026-12-18 10:21:56",
-  "notes": "• Lưu sẵn trọn bộ 3 nút Prompt Đồ bộ 15 giây (dưới 1020 ký tự chuẩn, tự bật 15s + ④ Luân phiên):\n  1. 📦 Đồ bộ 2 clip (5 cặp • 1 lần up): Up ảnh 1 lần duy nhất, tự ra đủ 2 clip 15s/ảnh (Đoạn đầu + Đoạn chốt)\n  2. 📦 Đồ bộ Đợt 1: Mở bài (5 câu): Up ảnh Đợt 1 → tự gán 5 đoạn mở bài #1→#5\n  3. 📦 Đồ bộ Đợt 2: Chốt đơn (5 câu): Up lại ảnh Đợt 2 → tự gán đúng 5 đoạn chốt đơn #1→#5 khớp cặp 1-1!",
+  "version": "9.16",
+  "updated_at": "2026-12-18 10:39:58",
+  "notes": "--notes",
   "files": [
     {
       "name": "app.py",
-      "size": 292367,
-      "sha256": "1dcea7a30e0f3c77389bd73eec2d6e69d7ded8eb7a4d7eaae43217d003c8e6b5"
+      "size": 295996,
+      "sha256": "6c643a30027c691670c81dd2aa9aa951225beb22bf6c4d422a2fcc323d579655"
     },
     {
       "name": "merger.py",
@@ -25,8 +25,8 @@
     },
     {
       "name": "tele_pw_engine.py",
-      "size": 133413,
-      "sha256": "ecaa6320b24e71008a5d94c5e538281707ef3d236ecc448c22839a5aa874eb1c"
+      "size": 134614,
+      "sha256": "e3b755d536aeb0605c585ec62dc167961fc1c8a37d8c88448f732d7abd98a083"
     },
     {
       "name": "updater.py",

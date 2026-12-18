@@ -58,13 +58,20 @@ def clean_tele_profile_caches(profile_dir: Path, min_total_mb: float = 350.0) ->
     when cache bloat exceeds min_total_mb (prevents 800+ MB overnight disk fills while
     keeping Telegram Web K's JS cache warm for fast 2-second launches, and NEVER touching
     login session in Local Storage / IndexedDB / Cookies). Returns reclaimed MiB.
+    Also auto-heals half-cleaned Service Worker folders (Database without CacheStorage)
+    which otherwise cause Telegram Web K to freeze on 'Updating...' / blank green screen.
     ONLY call while Chrome is NOT using profile_dir!
     """
     if not profile_dir.is_dir():
         return 0.0
+    sw_dir = profile_dir / "Default" / "Service Worker"
+    if (sw_dir / "Database").is_dir() and not (sw_dir / "CacheStorage").is_dir():
+        try:
+            shutil.rmtree(sw_dir, ignore_errors=True)
+        except Exception:
+            pass
     rel_cache_dirs = (
-        Path("Default") / "Service Worker" / "CacheStorage",
-        Path("Default") / "Service Worker" / "ScriptCache",
+        Path("Default") / "Service Worker",
         Path("Default") / "Code Cache",
         Path("Default") / "Cache",
         Path("Default") / "GPUCache",
@@ -1649,7 +1656,9 @@ class TelegramPlaywrightQueue:
     def _wait_chat_fully_ready(self, timeout: float = 25.0, settle_sec: float = 1.6) -> Dict[str, Any]:
         deadline = time.time() + max(4.0, float(timeout))
         stable_since = 0.0
+        syncing_since = 0.0
         logged_sync = False
+        reloaded_once = False
         last_st: Dict[str, Any] = {}
         while time.time() < deadline:
             if self._stop_flag or self._shutdown_flag:
@@ -1663,6 +1672,7 @@ class TelegramPlaywrightQueue:
                 time.sleep(0.5)
                 continue
             if st.get("loggedIn") and st.get("hasChatInput") and st.get("hasAttachBtn") and not st.get("isSyncing"):
+                syncing_since = 0.0
                 if stable_since == 0.0:
                     stable_since = time.time()
                 if time.time() - stable_since >= settle_sec:
@@ -1670,9 +1680,23 @@ class TelegramPlaywrightQueue:
                     return st
             else:
                 stable_since = 0.0
-                if st.get("isSyncing") and not logged_sync:
-                    logged_sync = True
-                    self._log("⏳ Telegram Web đang đồng bộ — chờ tải xong hoàn toàn...")
+                if st.get("isSyncing"):
+                    if syncing_since == 0.0:
+                        syncing_since = time.time()
+                    if not logged_sync:
+                        logged_sync = True
+                        self._log("⏳ Telegram Web đang đồng bộ — chờ tải xong hoàn toàn...")
+                    if not reloaded_once and (time.time() - syncing_since >= 16.0):
+                        reloaded_once = True
+                        self._log("↻ Telegram Web kẹt 'Updating...' quá 16s → tự tải lại trang cho mượt...")
+                        try:
+                            self._page.reload(wait_until="domcontentloaded", timeout=35000)
+                        except Exception:
+                            pass
+                        syncing_since = time.time()
+                        deadline = max(deadline, time.time() + 18.0)
+                else:
+                    syncing_since = 0.0
             time.sleep(0.5)
         return last_st
 
