@@ -1268,7 +1268,19 @@ class TelegramPlaywrightQueue:
             self._paused = True
             self._pause_reason = reason
             self._logs.append(f"[{time.strftime('%H:%M:%S')}] ⏸ {reason}")
-            return self._snapshot_locked()
+            snap = self._snapshot_locked()
+        low_r = (reason or "").lower()
+        is_manual = (
+            "người dùng tạm dừng" in low_r
+            or "tạm dừng theo yêu cầu" in low_r
+            or "tạm dừng thủ công" in low_r
+        )
+        if not is_manual and self._notify_fn:
+            try:
+                self._notify_fn("⚠️ GhepClip gặp lỗi — Đã dừng!", reason)
+            except Exception:
+                pass
+        return snap
 
     def resume(self) -> Dict[str, Any]:
         with self._lock:

@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.29"
+APP_VERSION = "9.30"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -296,13 +296,75 @@ class JobManager:
             if fl:
                 summary += f", {fl} lỗi"
             self._log(f"Hoàn tất! {summary}.")
-            send_macos_notification("GhepClip đã xong!", summary)
+            if ok == 0 and fl > 0:
+                _notify_with_error_sound("⚠️ GhepClip gặp lỗi ghép!", summary)
+            else:
+                send_macos_notification("GhepClip đã xong!", summary)
+
+
+_ERROR_ALERT_LOCK = threading.Lock()
+_LAST_ERROR_SPEAK_AT = 0.0
+
+
+def _build_error_voice_vn(reason: str) -> str:
+    low = (reason or "").lower()
+    if "ổ cứng" in low or "đầy" in low or "no space" in low or "dung lượng" in low:
+        return "Báo lỗi ní ơi! Ổ cứng gần đầy rồi, dọn trống máy để chạy tiếp nha!"
+    if "hết lượt" in low or "gia hạn" in low or "quota" in low or "mua thêm" in low:
+        return "Báo lỗi ní ơi! Bot đã hết lượt rồi, kiểm tra lại tài khoản giúp em nha!"
+    if "qr" in low or "đăng nhập" in low or "khung chat" in low:
+        return "Báo lỗi ní ơi! Telegram chưa kết nối hoặc chưa mở khung chat, kiểm tra lại giúp em nha!"
+    if "4 clip lỗi" in low or "liên tiếp" in low:
+        return "Báo lỗi ní ơi! Bị lỗi liên tiếp nên máy đã tự dừng, kiểm tra lại giúp em nha!"
+    return "Báo lỗi ní ơi! App gặp lỗi không thể chạy tiếp, kiểm tra lại máy giúp em nha!"
+
+
+def play_error_alert_os(reason: str = "", force: bool = False) -> str:
+    """Play unmistakable macOS warning sound + Vietnamese voice even when browser is minimized."""
+    global _LAST_ERROR_SPEAK_AT
+    spoken = _build_error_voice_vn(reason)
+    now = time.time()
+    with _ERROR_ALERT_LOCK:
+        if not force and (now - _LAST_ERROR_SPEAK_AT) < 6.0:
+            return spoken
+        _LAST_ERROR_SPEAK_AT = now
+
+    def _run() -> None:
+        try:
+            sosumi = Path("/System/Library/Sounds/Sosumi.aiff")
+            if sosumi.is_file():
+                subprocess.run(
+                    ["afplay", str(sosumi)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=5,
+                )
+        except Exception:
+            pass
+        try:
+            subprocess.Popen(
+                ["say", "-v", "Linh", "-r", "180", spoken],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except Exception:
+            pass
+
+    threading.Thread(target=_run, daemon=True).start()
+    return spoken
+
+
+def _notify_with_error_sound(title: str, body: str) -> None:
+    send_macos_notification(title, body)
+    low_t = (title or "").lower()
+    if "lỗi" in low_t or "⚠" in low_t:
+        play_error_alert_os(body, force=False)
 
 
 JOB_MANAGER = JobManager()
-CGPT_QUEUE = ChatGPTImageQueue(notify_fn=send_macos_notification)
-TELE_WEB = TelegramWebQueue(notify_fn=send_macos_notification)
-TELE_PW = TelegramPlaywrightQueue(notify_fn=send_macos_notification)
+CGPT_QUEUE = ChatGPTImageQueue(notify_fn=_notify_with_error_sound)
+TELE_WEB = TelegramWebQueue(notify_fn=_notify_with_error_sound)
+TELE_PW = TelegramPlaywrightQueue(notify_fn=_notify_with_error_sound)
 CGPT_EXT_DIR = APP_DIR / "GhepClip-ChatGPT-Extension"
 SERVER_REF: List[ThreadingHTTPServer] = []
 
@@ -2863,7 +2925,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.29</span>
+      <span class="sv-ver" id="appVerBadge">v9.30</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3459,9 +3521,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <div id="alertCustomFileName" style="font-size:11px; color:#cbd5e1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Chưa chọn file voice</div>
     <button class="small soft-matcha" onclick="pickCustomAlertVoiceFile()">📂 Chọn file voice (.mp3 / .wav / .m4a)</button>
   </div>
-  <div class="row" style="justify-content:space-between; margin-top:2px;">
-    <button class="small sv-btn-apply" style="flex:1;" onclick="playCompletionChime(true)">🔊 Nghe thử ngay</button>
-    <button class="small" onclick="closeAlertPopover()">✓ Xong</button>
+  <div class="row" style="justify-content:space-between; margin-top:2px; gap:5px;">
+    <button class="small sv-btn-apply" style="flex:1;" onclick="playCompletionChime(true)">🔊 Thử báo xong</button>
+    <button class="small danger" style="flex:1;" onclick="playErrorAlert('Lỗi liên tiếp nên app đã tự dừng', true)">🚨 Thử báo lỗi</button>
+    <button class="small" onclick="closeAlertPopover()">✓</button>
   </div>
 </div>
 
@@ -5337,6 +5400,8 @@ function startPolling() {
 
 let mergeWasRunning = false;
 let cgptWasRunning = false;
+let cgptLastErrorAlertKey = "";
+let teleLastErrorAlertKey = "";
 let cgptLastSucceeded = 0;
 
 let _alertAudioEl = null;
@@ -5438,6 +5503,65 @@ function playCompletionChime(forcePreview = false) {
     _playCompletionVoiceNow();
   }
 }
+function _isFatalPauseReason(reason) {
+  const low = String(reason || "").toLowerCase().trim();
+  if (!low) return false;
+  if (low.includes("người dùng tạm dừng") || low.includes("tạm dừng theo yêu cầu") || low.includes("tạm dừng thủ công")) return false;
+  return true;
+}
+function _playErrorAlarmChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const notes = [880, 660, 520, 880, 660, 520];
+    const offsets = [0.0, 0.16, 0.32, 0.62, 0.78, 0.94];
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.value = freq;
+      const t0 = ctx.currentTime + offsets[i];
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.exponentialRampToValueAtTime(0.28, t0 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.20);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.22);
+    });
+  } catch (e) {}
+}
+function _buildErrorVoiceMessage(reason) {
+  const low = String(reason || "").toLowerCase();
+  if (low.includes("ổ cứng") || low.includes("đầy") || low.includes("no space") || low.includes("dung lượng")) {
+    return "Báo lỗi ní ơi! Ổ cứng gần đầy rồi, dọn trống máy để chạy tiếp nha!";
+  }
+  if (low.includes("hết lượt") || low.includes("gia hạn") || low.includes("quota") || low.includes("mua thêm")) {
+    return "Báo lỗi ní ơi! Bot đã hết lượt rồi, kiểm tra lại tài khoản giúp em nha!";
+  }
+  if (low.includes("qr") || low.includes("đăng nhập") || low.includes("khung chat")) {
+    return "Báo lỗi ní ơi! Telegram chưa kết nối hoặc chưa mở khung chat, kiểm tra lại giúp em nha!";
+  }
+  if (low.includes("4 clip lỗi") || low.includes("liên tiếp")) {
+    return "Báo lỗi ní ơi! Bị lỗi liên tiếp nên máy đã tự dừng, kiểm tra lại giúp em nha!";
+  }
+  return "Báo lỗi ní ơi! App gặp lỗi không thể chạy tiếp, kiểm tra lại máy giúp em nha!";
+}
+async function playErrorAlert(reason = "", forcePreview = false) {
+  const mode = getAlertMode();
+  if (mode === "off" && !forcePreview) return;
+  _playErrorAlarmChime();
+  if (mode === "chime" && !forcePreview) return;
+  const msg = _buildErrorVoiceMessage(reason);
+  setTimeout(async () => {
+    try {
+      const r = await api("/api/alert_error_speak", { reason: String(reason || ""), force: Boolean(forcePreview) });
+      if (r && r.ok) return;
+    } catch (e) {}
+    _speakVietnameseFallback(msg);
+  }, 650);
+}
 function updateChimeBtnUi() {
   const btn = document.getElementById("chimeBtn");
   const mode = getAlertMode();
@@ -5538,7 +5662,11 @@ async function pollStatus() {
     } else {
       if (mergeWasRunning && !s.cancelled) {
         mergeWasRunning = false;
-        playCompletionChime();
+        if ((s.succeeded || 0) === 0 && (s.failed || 0) > 0) {
+          playErrorAlert("Ghép clip bị lỗi toàn bộ, hãy kiểm tra lại ổ cứng hoặc file gốc");
+        } else {
+          playCompletionChime();
+        }
       } else {
         mergeWasRunning = false;
       }
@@ -6414,10 +6542,24 @@ async function pollCgptStatus() {
         if (s.paused && s.pause_reason) { pBanner.innerHTML = `⏸ <b>${escapeHtml(s.pause_reason)}</b>${_renderErrorFixTip(s.pause_reason)}`; pBanner.classList.remove("hidden"); }
         else pBanner.classList.add("hidden");
       }
+      if (s.paused && _isFatalPauseReason(s.pause_reason)) {
+        const errKey = `${s.pause_reason}|${s.completed}|${s.failed}`;
+        if (errKey !== cgptLastErrorAlertKey) {
+          cgptLastErrorAlertKey = errKey;
+          playErrorAlert(s.pause_reason);
+        }
+      } else if (!s.paused) {
+        cgptLastErrorAlertKey = "";
+      }
     } else {
+      cgptLastErrorAlertKey = "";
       if (cgptWasRunning && !s.cancelled) {
         cgptWasRunning = false;
-        playCompletionChime();
+        if ((s.succeeded || 0) === 0 && (s.failed || 0) > 0) {
+          playErrorAlert("Tất cả ảnh ChatGPT đều bị lỗi, không tạo được tấm nào");
+        } else {
+          playCompletionChime();
+        }
       } else {
         cgptWasRunning = false;
       }
@@ -7622,8 +7764,27 @@ async function pollTeleStatus() {
         if (s.paused && s.pause_reason) { ban.innerHTML = `⏸ <b>${escapeHtml(s.pause_reason)}</b>${_renderErrorFixTip(s.pause_reason)}`; ban.classList.remove("hidden"); }
         else ban.classList.add("hidden");
       }
+      if (s.paused && _isFatalPauseReason(s.pause_reason)) {
+        const errKey = `${s.pause_reason}|${s.completed}|${s.failed}`;
+        if (errKey !== teleLastErrorAlertKey) {
+          teleLastErrorAlertKey = errKey;
+          playErrorAlert(s.pause_reason);
+        }
+      } else if (!s.paused) {
+        teleLastErrorAlertKey = "";
+      }
     } else {
-      if (teleWasRunning && !s.cancelled) { teleWasRunning = false; playCompletionChime(); } else { teleWasRunning = false; }
+      teleLastErrorAlertKey = "";
+      if (teleWasRunning && !s.cancelled) {
+        teleWasRunning = false;
+        if ((s.succeeded || 0) === 0 && (s.failed || 0) > 0) {
+          playErrorAlert("Tất cả video Grok đều bị lỗi, không tạo được clip nào");
+        } else {
+          playCompletionChime();
+        }
+      } else {
+        teleWasRunning = false;
+      }
       const pendingLeft = (s.items || []).filter(it => it.status === "pending" || it.status === "error").length;
       teleRestoredPendingCount = pendingLeft;
       if (teleStartBtn) {
@@ -8212,6 +8373,13 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True})
                 except Exception as exc:
                     self._send_json({"ok": False, "use_browser_tts": True, "error": str(exc)})
+                return
+
+            if parsed.path == "/api/alert_error_speak":
+                reason = str(body.get("reason") or "").strip()[:200]
+                force = bool(body.get("force", False))
+                spoken = play_error_alert_os(reason, force=force)
+                self._send_json({"ok": True, "spoken": spoken})
                 return
 
             if parsed.path == "/api/cgpt/start":

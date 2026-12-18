@@ -1,12 +1,12 @@
 {
-  "version": "9.29",
-  "updated_at": "2026-12-18 19:02:45",
-  "notes": "Mặc định 15s + 720p cho cả Đồ bộ 2 clip & Đồ ngủ 2 clip; tuỳ chỉnh số giây/chất lượng/số clip bất cứ lúc nào (đổi ngay cả khi đang chạy/tạm dừng) và tự nhớ vào mẫu ⭐ Lưu mẫu.",
+  "version": "9.30",
+  "updated_at": "2026-12-18 19:17:08",
+  "notes": "Thêm chuông cảnh báo + giọng nói tiếng Việt tự động báo to khi gặp lỗi không thể chạy tiếp (hết lượt, đầy ổ cứng, lỗi liên tiếp, mất kết nối...) trên cả Mac & Windows; có nút 🚨 Thử báo lỗi ngay trong mục báo âm thanh.",
   "files": [
     {
       "name": "app.py",
-      "size": 311448,
-      "sha256": "a912edaf345636777a794f820d4b98034e855810efe4e5ca166782dc096dbc6a"
+      "size": 318082,
+      "sha256": "01da9e67f6dff78e6eeb13db3c7c05a88343cd4f83e4f47fa99563375750efc5"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 30291,
-      "sha256": "cff87af529c9911a9e9b2797d0def7f857dec8b5b60d2783551021d2247c6a83"
+      "size": 30526,
+      "sha256": "4f0c7226e18efb4dd7187ffa782228ae352de3c055de34a69167c1625a8c8e04"
     },
     {
       "name": "tele_grok.py",
@@ -25,8 +25,8 @@
     },
     {
       "name": "tele_pw_engine.py",
-      "size": 150311,
-      "sha256": "5bf3094db193e11f74839d33cc01c02e846c592b246db9fe2c9c5b23a0c40ae7"
+      "size": 150761,
+      "sha256": "f42c50bc432a036a2ed6c4b366cf1bea54ddd8a6162f25e4e77cd7309161eb4b"
     },
     {
       "name": "updater.py",

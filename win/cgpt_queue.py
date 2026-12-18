@@ -398,6 +398,11 @@ class ChatGPTImageQueue:
                 self._paused = True
                 self._pause_reason = error_msg
                 self._log(f"⏸ Tạm dừng tự động: {error_msg}")
+                if self._notify_fn:
+                    try:
+                        self._notify_fn("⚠️ GhepClip ChatGPT gặp lỗi — Đã dừng!", error_msg)
+                    except Exception:
+                        pass
             else:
                 self._log(f"✗ Tấm lỗi: {error_msg}")
                 if not any(x["status"] in ("pending", "running") for x in self._items):
