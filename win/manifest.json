@@ -1,12 +1,12 @@
 {
-  "version": "9.16",
-  "updated_at": "2026-12-18 10:39:58",
+  "version": "9.17",
+  "updated_at": "2026-12-18 11:05:55",
   "notes": "--notes",
   "files": [
     {
       "name": "app.py",
       "size": 295996,
-      "sha256": "6c643a30027c691670c81dd2aa9aa951225beb22bf6c4d422a2fcc323d579655"
+      "sha256": "0feb784b678bbee8da53098b81fcbb43e2b5314dfd64ce37534bc47a57174574"
     },
     {
       "name": "merger.py",
@@ -25,13 +25,13 @@
     },
     {
       "name": "tele_pw_engine.py",
-      "size": 134614,
-      "sha256": "e3b755d536aeb0605c585ec62dc167961fc1c8a37d8c88448f732d7abd98a083"
+      "size": 134663,
+      "sha256": "68344f9a05dec363a4fc8dfac68457141dac07f480da0cb43595e816daa8c977"
     },
     {
       "name": "updater.py",
-      "size": 12318,
-      "sha256": "0c0962c228904a2dab576261b7127d8e0e4d9de72b2407bdc158ee75cfb535ce"
+      "size": 12686,
+      "sha256": "96bf7bbc0c09b8140f06f25faec2b6b4852174f25c1eb552cd3ccab41f8a334d"
     }
   ]
 }

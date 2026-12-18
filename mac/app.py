@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.16"
+APP_VERSION = "9.17"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -2862,7 +2862,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.16</span>
+      <span class="sv-ver" id="appVerBadge">v9.17</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -8397,7 +8397,78 @@ def open_app_window(url: str) -> None:
     webbrowser.open(url)
 
 
+def _ensure_native_arm64_mac() -> None:
+    """
+    Guarantee 100% Native Apple Silicon (ARM64) execution — identical to running from Terminal.
+    macOS LaunchServices launches shell-script .app bundles with an x86_64 Rosetta binpref,
+    which propagates into Playwright's universal Google Chrome and freezes Telegram Web K at
+    105% CPU! Re-execing via `/usr/bin/arch -arm64` resets the kernel binpref cleanly to ARM64
+    AND auto-heals the enclosing .app bundle so it can NEVER fall back to Rosetta 2 again.
+    """
+    if sys.platform != "darwin":
+        return
+    try:
+        is_arm64 = subprocess.check_output(
+            ["/usr/sbin/sysctl", "-n", "hw.optional.arm64"], text=True, timeout=2
+        ).strip() == "1"
+    except Exception:
+        return
+    if not is_arm64:
+        return
+
+    # Auto-heal enclosing .app bundle Info.plist & MacOS/GhepClip if missing native ARM64 flags
+    try:
+        app_res = Path(__file__).resolve().parent
+        contents_dir = app_res.parent.parent
+        if contents_dir.name == "Contents":
+            plist = contents_dir / "Info.plist"
+            if plist.is_file():
+                ptxt = plist.read_text(encoding="utf-8")
+                if "LSArchitecturePriority" not in ptxt and "<key>LSMinimumSystemVersion</key>" in ptxt:
+                    plist.write_text(
+                        ptxt.replace(
+                            "<key>LSMinimumSystemVersion</key>",
+                            "<key>LSArchitecturePriority</key>\n\t<array>\n\t\t<string>arm64</string>\n\t</array>\n\t<key>LSMinimumSystemVersion</key>",
+                        ),
+                        encoding="utf-8",
+                    )
+            launcher = contents_dir / "MacOS" / "GhepClip"
+            if launcher.is_file():
+                ltxt = launcher.read_text(encoding="utf-8")
+                if "hw.optional.arm64" not in ltxt:
+                    launcher.write_text(
+                        "#!/bin/zsh\n"
+                        'RES_APP="$(cd "$(dirname "$0")/../Resources/app" && pwd)"\n'
+                        'export PATH="$RES_APP/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"\n'
+                        'IS_ARM64="$(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null || echo 0)"\n'
+                        'PYTHON_BIN=""\n'
+                        'if [ "$IS_ARM64" = "1" ] && [ -x "$RES_APP/python/bin/python3" ]; then\n'
+                        '  PYTHON_BIN="$RES_APP/python/bin/python3"\n'
+                        'elif [ -x "/opt/homebrew/bin/python3.11" ]; then\n'
+                        '  PYTHON_BIN="/opt/homebrew/bin/python3.11"\n'
+                        'else\n'
+                        '  PYTHON_BIN="$(command -v python3 || echo /usr/bin/python3)"\n'
+                        'fi\n'
+                        'if [ "$IS_ARM64" = "1" ] && [ -x "/usr/bin/arch" ]; then\n'
+                        '  nohup /usr/bin/arch -arm64 "$PYTHON_BIN" "$RES_APP/app.py" >/tmp/ghepclip.log 2>&1 </dev/null &\n'
+                        'else\n'
+                        '  nohup "$PYTHON_BIN" "$RES_APP/app.py" >/tmp/ghepclip.log 2>&1 </dev/null &\n'
+                        'fi\n'
+                        "disown\n"
+                        "exit 0\n",
+                        encoding="utf-8",
+                    )
+                    os.chmod(launcher, 0o755)
+    except Exception:
+        pass
+
+    if os.environ.get("GHEPCLIP_NATIVE_ARM64") != "1" and os.path.exists("/usr/bin/arch"):
+        os.environ["GHEPCLIP_NATIVE_ARM64"] = "1"
+        os.execv("/usr/bin/arch", ["/usr/bin/arch", "-arm64", sys.executable] + sys.argv)
+
+
 def main() -> int:
+    _ensure_native_arm64_mac()
     no_open = "--no-open" in sys.argv
 
     existing_port = check_existing_server()
@@ -8435,6 +8506,10 @@ def main() -> int:
     try:
         server.serve_forever()
     finally:
+        try:
+            TELE_WEB_QUEUE.shutdown()
+        except Exception:
+            pass
         server.server_close()
         try:
             if STATE_FILE.is_file():

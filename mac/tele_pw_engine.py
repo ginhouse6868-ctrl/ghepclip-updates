@@ -52,17 +52,18 @@ def _free_disk_mb(path_str: str) -> float:
         return -1.0
 
 
-def clean_tele_profile_caches(profile_dir: Path, min_total_mb: float = 350.0) -> float:
+def clean_tele_profile_caches(profile_dir: Path, min_total_mb: float = 800.0) -> float:
     """
     Safely remove ONLY Chrome/Telegram Web K media & shader caches inside profile_dir
-    when cache bloat exceeds min_total_mb (prevents 800+ MB overnight disk fills while
-    keeping Telegram Web K's JS cache warm for fast 2-second launches, and NEVER touching
-    login session in Local Storage / IndexedDB / Cookies). Returns reclaimed MiB.
-    Also auto-heals half-cleaned Service Worker folders (Database without CacheStorage)
-    which otherwise cause Telegram Web K to freeze on 'Updating...' / blank green screen.
-    ONLY call while Chrome is NOT using profile_dir!
+    when cache bloat exceeds min_total_mb (800 MB — leaves normal everyday profile 100%
+    untouched just like ToolGrokTele_Mac while preventing multi-GB overnight disk fills,
+    and NEVER touching login session in Local Storage / IndexedDB / Cookies).
+    Also auto-heals half-cleaned Service Worker folders (Database without CacheStorage).
+    NEVER runs if SingletonLock exists (Chrome still running). Returns reclaimed MiB.
     """
     if not profile_dir.is_dir():
+        return 0.0
+    if (profile_dir / "SingletonLock").exists() or (profile_dir / "lockfile").exists():
         return 0.0
     sw_dir = profile_dir / "Default" / "Service Worker"
     if (sw_dir / "Database").is_dir() and not (sw_dir / "CacheStorage").is_dir():
