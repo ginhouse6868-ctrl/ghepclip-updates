@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.20"
+APP_VERSION = "9.21"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -2859,10 +2859,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
     <div class="sv-top-right">
       <div class="sv-env"><span class="dot"></span><span id="envPill">Đang kiểm tra FFmpeg...</span></div>
+      <span class="sv-ver" id="diskFreeBadge" title="Dung lượng ổ cứng còn trống (dưới 3 GB sẽ cảnh báo vàng để tránh lỗi tải video)" style="color:#6ee7b7;">💾 --</span>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.20</span>
+      <span class="sv-ver" id="appVerBadge">v9.21</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3714,9 +3715,27 @@ function switchTab(name) {
 }
 
 let defaultTeleOutDir = "";
+function _updateDiskBadge(freeGb) {
+  const db = document.getElementById("diskFreeBadge");
+  if (!db || typeof freeGb !== "number" || freeGb < 0) return;
+  if (freeGb < 1.5) {
+    db.textContent = `🔴 💾 ${freeGb} GB`;
+    db.style.color = "#fca5a5";
+    db.style.borderColor = "rgba(248,113,113,0.5)";
+  } else if (freeGb < 3.0) {
+    db.textContent = `⚠ 💾 ${freeGb} GB`;
+    db.style.color = "#fcd34d";
+    db.style.borderColor = "rgba(251,191,36,0.45)";
+  } else {
+    db.textContent = `💾 ${freeGb} GB`;
+    db.style.color = "#6ee7b7";
+    db.style.borderColor = "";
+  }
+}
 async function checkEnv() {
   try {
     const info = await api("/api/env");
+    _updateDiskBadge(info.free_disk_gb);
     defaultMusicPath = info.default_music || "";
     defaultTeleOutDir = info.default_tele_out || "";
     const teleOutEl = document.getElementById("teleOutFolder");
@@ -3737,6 +3756,7 @@ async function checkEnv() {
     }
   } catch (e) {}
 }
+setInterval(() => { api("/api/env").then(i => _updateDiskBadge(i.free_disk_gb)).catch(() => {}); }, 35000);
 
 async function browseSrcFolder() {
   try {
@@ -7066,22 +7086,39 @@ function getTeleSavedPrompts() {
 function saveCurrentTelePromptPreset() {
   const text = (document.getElementById("telePrompt").value || "").trim();
   if (!text) return alert("Hãy nhập câu lệnh Prompt trước rồi mới bấm Lưu.");
-  const name = prompt("Đặt tên gợi nhớ cho câu lệnh Grok này:", "Thoại miền Nam");
+  const mult = _getTeleClipsPerImg();
+  const durEl = document.getElementById("teleDuration");
+  const duration = durEl ? (durEl.value || "15s") : "15s";
+  const mode = (/\n\s*\n/.test(text) || telePromptMode === "rotate") ? "rotate" : telePromptMode;
+  const defName = mult > 1 ? `Bộ ${mult} clip (${duration})` : "Thoại miền Nam";
+  const name = prompt(`Đặt tên gợi nhớ (tự nhớ luôn ×${mult} clip/ảnh • ${duration} • ${mode === "rotate" ? "Luân phiên" : "1 Prompt"}):`, defName);
   if (!name || !name.trim()) return;
   const list = getTeleSavedPrompts().filter(x => x.name !== name.trim());
-  list.push({ name: name.trim(), text });
+  list.push({ name: name.trim(), text, clipsPerImg: mult, duration, mode });
   try { localStorage.setItem(TELE_PROMPTS_KEY, JSON.stringify(list)); } catch (e) {}
   renderTeleSavedPrompts();
 }
 function applyTeleSavedPrompt(idx) {
   const list = getTeleSavedPrompts();
-  if (!list[idx]) return;
-  const txt = list[idx].text || "";
-  if (/\n\s*\n/.test(txt) && telePromptMode !== "rotate") {
-    setTelePromptMode("rotate");
+  const item = list[idx];
+  if (!item) return;
+  const txt = item.text || "";
+  if (item.clipsPerImg) {
+    const sel = document.getElementById("teleClipsPerImg");
+    if (sel) sel.value = String(item.clipsPerImg);
   }
+  if (item.duration) {
+    const durSel = document.getElementById("teleDuration");
+    if (durSel && Array.from(durSel.options).some(o => o.value === item.duration)) durSel.value = item.duration;
+  }
+  const wantMode = item.mode || (/\n\s*\n/.test(txt) ? "rotate" : "all");
+  if (wantMode && telePromptMode !== wantMode) {
+    setTelePromptMode(wantMode);
+  }
+  teleImages.forEach(im => { im.clipCustom = []; im._customPrompt = false; });
   document.getElementById("telePrompt").value = txt;
   onTeleSharedPromptInput();
+  renderTeleImages();
 }
 function deleteTeleSavedPrompt(ev, idx) {
   ev.stopPropagation();
@@ -7097,9 +7134,12 @@ function renderTeleSavedPrompts() {
     `<button class="small soft-matcha" style="padding:3px 9px; font-size:11.5px; font-weight:700;" onclick="applyBuiltinTelePack(${idx})" title="Bấm 1 cái tự bật ④ Luân phiên + ×${p.clipsPerImg || 1} clip/ảnh + nạp đủ bộ Prompt!">📦 ${escapeHtml(p.name)}</button>`
   ).join("");
   const list = getTeleSavedPrompts();
-  const userHtml = list.map((it, idx) =>
-    `<button class="small soft-warm" style="padding:2px 7px; font-size:11px;" onclick="applyTeleSavedPrompt(${idx})">⭐ ${escapeHtml(it.name)} <span onclick="deleteTeleSavedPrompt(event, ${idx})" style="margin-left:4px; opacity:0.75;">×</span></button>`
-  ).join("");
+  const userHtml = list.map((it, idx) => {
+    const tag = (it.clipsPerImg && it.clipsPerImg > 1) || it.duration
+      ? ` <span style="opacity:0.75; font-size:10.5px;">(×${it.clipsPerImg || 1}${it.duration ? ` • ${escapeHtml(it.duration)}` : ""})</span>`
+      : "";
+    return `<button class="small soft-warm" style="padding:3px 8px; font-size:11.5px;" onclick="applyTeleSavedPrompt(${idx})" title="Bấm 1 cái tự bật ×${it.clipsPerImg || 1} clip/ảnh + ${escapeHtml(it.duration || "")} + nạp bộ Prompt đã lưu!">⭐ ${escapeHtml(it.name)}${tag} <span onclick="deleteTeleSavedPrompt(event, ${idx})" style="margin-left:4px; opacity:0.75;">×</span></button>`;
+  }).join("");
   bar.innerHTML = builtinHtml + userHtml;
 }
 async function copyTelePromptOnly() {
@@ -7760,6 +7800,11 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                 tele_def.mkdir(parents=True, exist_ok=True)
             except Exception:
                 pass
+            free_gb = -1.0
+            try:
+                free_gb = round(shutil.disk_usage(str(Path.home())).free / (1024 ** 3), 1)
+            except Exception:
+                pass
             self._send_json(
                 {
                     "version": APP_VERSION,
@@ -7768,6 +7813,7 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                     "ffmpeg_path": find_binary("ffmpeg") or "",
                     "default_music": str(DEFAULT_MUSIC_FILE) if DEFAULT_MUSIC_FILE.is_file() else "",
                     "default_tele_out": str(tele_def),
+                    "free_disk_gb": free_gb,
                 }
             )
             return
@@ -8524,9 +8570,50 @@ def main() -> int:
     if not no_open:
         threading.Timer(0.35, lambda: open_app_window(url)).start()
 
+    sleep_stop = threading.Event()
+    def _sleep_guard_loop() -> None:
+        caff_proc: Any = None
+        try:
+            while not sleep_stop.wait(3.0):
+                try:
+                    j_run = bool(JOB_MANAGER.snapshot().get("running"))
+                    c_st = CGPT_QUEUE.status()
+                    c_run = bool(c_st.get("running") and not c_st.get("paused"))
+                    t_st = TELE_WEB_QUEUE.status()
+                    t_run = bool(t_st.get("running") and not t_st.get("paused"))
+                    any_active = j_run or c_run or t_run
+                except Exception:
+                    any_active = False
+                if any_active:
+                    if (caff_proc is None or caff_proc.poll() is not None) and os.path.exists("/usr/bin/caffeinate"):
+                        try:
+                            caff_proc = subprocess.Popen(
+                                ["/usr/bin/caffeinate", "-i", "-w", str(os.getpid())],
+                                stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL,
+                            )
+                        except Exception:
+                            caff_proc = None
+                else:
+                    if caff_proc is not None:
+                        try:
+                            caff_proc.terminate()
+                        except Exception:
+                            pass
+                        caff_proc = None
+        finally:
+            if caff_proc is not None:
+                try:
+                    caff_proc.terminate()
+                except Exception:
+                    pass
+
+    threading.Thread(target=_sleep_guard_loop, name="ghepclip-sleep-guard", daemon=True).start()
+
     try:
         server.serve_forever()
     finally:
+        sleep_stop.set()
         try:
             TELE_WEB_QUEUE.shutdown()
         except Exception:

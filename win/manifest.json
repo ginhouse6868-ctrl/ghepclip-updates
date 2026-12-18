@@ -1,12 +1,12 @@
 {
-  "version": "9.20",
-  "updated_at": "2026-12-18 12:05:23",
+  "version": "9.21",
+  "updated_at": "2026-12-18 12:12:14",
   "notes": "--notes",
   "files": [
     {
       "name": "app.py",
-      "size": 301359,
-      "sha256": "f2e817720030686671f319f1e5e314b07a3016ff05f2e96fce98451d3771a7d0"
+      "size": 305423,
+      "sha256": "4a616bfde53d1a375534e2482c4bdf475998b5e627b2c82f1f9290176eec1026"
     },
     {
       "name": "merger.py",
