@@ -1,12 +1,12 @@
 {
-  "version": "9.32",
-  "updated_at": "2026-12-18 21:06:17",
-  "notes": "Chống lỗi toàn diện v9.32: tự mở lại Chrome Telegram nếu bị đóng/sập ở mọi bước (kể cả đang chờ render 300s & đang tải MP4), tự chờ có Wi-Fi lại rồi chạy tiếp, tự xả RAM Telegram mỗi 12 clip chống sập Chrome trên Win, xác nhận gõ đủ Prompt & bấm Gửi chắc chắn, và chống Windows/Mac bóp hiệu năng Chrome khi chạy nền.",
+  "version": "9.33",
+  "updated_at": "2026-12-18 21:19:51",
+  "notes": "Sửa dứt điểm lỗi đứng im không bấm nút Tạo Video (từ 1 ảnh + prompt) trên Windows: khôi phục đúng chuẩn bấm của ToolGrokTele_Mac + xác nhận dấu ✓ từng nút thông số (15s/720p) trước khi bấm Tạo + xoay 3 cách bấm khác nhau và KHÔNG bao giờ đứng chờ 5 phút nếu Bot chưa nhận lệnh.",
   "files": [
     {
       "name": "app.py",
       "size": 318082,
-      "sha256": "323469dd05bb6dabd469bd502bc54b92f37533a444804e7af6f16b618ac1dd71"
+      "sha256": "299010d46c659f35c44350951e59bdbd1d664e9267c3303c33f6a38554bb08f6"
     },
     {
       "name": "merger.py",
@@ -25,8 +25,8 @@
     },
     {
       "name": "tele_pw_engine.py",
-      "size": 159116,
-      "sha256": "c608c7ab9f0ed178cc0afa0f26a016af87aa9d31cb465b0d004c299c8c4e242e"
+      "size": 161234,
+      "sha256": "858233080ce34fa59fedcca4595c47661d555d7777dc04fdd5325741d60fbddf"
     },
     {
       "name": "updater.py",
