@@ -962,8 +962,8 @@ class TelegramPlaywrightQueue:
         self._delay_sec = 4
         self._timeout_sec = 300
         self._aspect_ratio = "9:16"
-        self._duration = "10s"
-        self._quality = "1080p"
+        self._duration = "15s"
+        self._quality = "720p"
         self._bot_profile = "grok_studio"
         self._auto_retry_end = True
         self._headless_pref = False
@@ -1320,10 +1320,53 @@ class TelegramPlaywrightQueue:
                     break
             return self._snapshot_locked()
 
-    def resume_pending(self) -> Dict[str, Any]:
+    def update_settings(
+        self,
+        aspect_ratio: Optional[str] = None,
+        duration: Optional[str] = None,
+        quality: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Update aspect_ratio / duration / quality live for all upcoming pending clips."""
+        with self._lock:
+            changed = []
+            if aspect_ratio and str(aspect_ratio).strip():
+                v = str(aspect_ratio).strip()
+                if v != self._aspect_ratio:
+                    self._aspect_ratio = v
+                    changed.append(v)
+            if duration and str(duration).strip():
+                v = str(duration).strip()
+                if v != self._duration:
+                    self._duration = v
+                    changed.append(v)
+            if quality and str(quality).strip():
+                v = str(quality).strip()
+                if v != self._quality:
+                    self._quality = v
+                    changed.append(v)
+            if changed:
+                self._logs.append(
+                    f"[{time.strftime('%H:%M:%S')}] ⚙️ Đã đổi thông số các clip kế tiếp: "
+                    f"{self._aspect_ratio} | {self._duration} | {self._quality}"
+                )
+                self._save_queue_state_locked()
+            return self._snapshot_locked()
+
+    def resume_pending(
+        self,
+        aspect_ratio: Optional[str] = None,
+        duration: Optional[str] = None,
+        quality: Optional[str] = None,
+    ) -> Dict[str, Any]:
         """Resume any restored pending/error items after app restart or update without losing finished clips."""
         need_start = False
         with self._lock:
+            if aspect_ratio and str(aspect_ratio).strip():
+                self._aspect_ratio = str(aspect_ratio).strip()
+            if duration and str(duration).strip():
+                self._duration = str(duration).strip()
+            if quality and str(quality).strip():
+                self._quality = str(quality).strip()
             pending_n = 0
             for it in self._items:
                 if it.status in ("pending", "error"):

@@ -1,12 +1,12 @@
 {
-  "version": "9.28",
-  "updated_at": "2026-12-18 18:21:21",
-  "notes": "--notes",
+  "version": "9.29",
+  "updated_at": "2026-12-18 19:02:45",
+  "notes": "Mặc định 15s + 720p cho cả Đồ bộ 2 clip & Đồ ngủ 2 clip; tuỳ chỉnh số giây/chất lượng/số clip bất cứ lúc nào (đổi ngay cả khi đang chạy/tạm dừng) và tự nhớ vào mẫu ⭐ Lưu mẫu.",
   "files": [
     {
       "name": "app.py",
-      "size": 308352,
-      "sha256": "ea2b5d84d36ef1cc17d639b4db1ecf32a6ab8841c7c06ae054d94b27d8855dcc"
+      "size": 311448,
+      "sha256": "a912edaf345636777a794f820d4b98034e855810efe4e5ca166782dc096dbc6a"
     },
     {
       "name": "merger.py",
@@ -25,8 +25,8 @@
     },
     {
       "name": "tele_pw_engine.py",
-      "size": 148512,
-      "sha256": "70dd23cf48a2b7d0e2fe0c6d566736d74f34f318afb6af278ff1215bfbba16f7"
+      "size": 150311,
+      "sha256": "5bf3094db193e11f74839d33cc01c02e846c592b246db9fe2c9c5b23a0c40ae7"
     },
     {
       "name": "updater.py",

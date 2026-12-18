@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.28"
+APP_VERSION = "9.29"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -2863,7 +2863,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.28</span>
+      <span class="sv-ver" id="appVerBadge">v9.29</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3259,24 +3259,24 @@ HTML_PAGE = r"""<!DOCTYPE html>
               <option value="nsbot_grok">🤖 Bot 2: NS BOT — GROK</option>
               <option value="nsbot_omni">✨ Bot 3: NS BOT — OMNI 1.2 / VEO 3</option>
             </select>
-            <select id="teleAspectRatio" title="Tỷ lệ khung hình video" style="width:74px;">
+            <select id="teleAspectRatio" onchange="onChangeTeleVideoOpts()" title="Tuỳ chỉnh tỷ lệ khung hình video" style="width:74px;">
               <option value="9:16" selected>9:16</option>
               <option value="16:9">16:9</option>
               <option value="1:1">1:1</option>
             </select>
-            <select id="teleDuration" title="Số giây video" style="width:66px;">
+            <select id="teleDuration" onchange="onChangeTeleVideoOpts()" title="Tuỳ chỉnh số giây mỗi clip (mặc định 15s)" style="width:72px; font-weight:700; color:#fcd34d;">
               <option value="3s">3s</option>
               <option value="5s">5s</option>
               <option value="6s">6s</option>
               <option value="7s">7s</option>
               <option value="8s">8s</option>
-              <option value="10s" selected>10s</option>
+              <option value="10s">10s</option>
               <option value="12s">12s</option>
-              <option value="15s">15s</option>
+              <option value="15s" selected>15s</option>
             </select>
-            <select id="teleQuality" title="Chất lượng video" style="width:84px;">
-              <option value="1080p" selected>1080p</option>
-              <option value="720p">720p</option>
+            <select id="teleQuality" onchange="onChangeTeleVideoOpts()" title="Tuỳ chỉnh chất lượng video (720p nhanh & nhẹ • 1080p nét cao)" style="width:84px; font-weight:700; color:#6ee7b7;">
+              <option value="720p" selected>720p</option>
+              <option value="1080p">1080p</option>
             </select>
             <select id="teleDelaySec" title="Nghỉ giữa mỗi video">
               <option value="2">Nghỉ: 2s</option>
@@ -6846,20 +6846,20 @@ const TELE_BOT_SPECS = {
   grok_studio: {
     ratios: [["9:16", "9:16"], ["16:9", "16:9"], ["1:1", "1:1"]],
     durations: [["3s", "3s"], ["5s", "5s"], ["6s", "6s"], ["7s", "7s"], ["8s", "8s"], ["10s", "10s"], ["12s", "12s"], ["15s", "15s"]],
-    qualities: [["1080p", "1080p"], ["720p", "720p"]],
-    defDur: "10s", defQual: "1080p",
+    qualities: [["720p", "720p"], ["1080p", "1080p"]],
+    defDur: "15s", defQual: "720p",
   },
   nsbot_grok: {
     ratios: [["9:16", "9:16"], ["16:9", "16:9"]],
     durations: [["6s", "6s"], ["10s", "10s"], ["15s", "15s"], ["30s", "30s"], ["45s", "45s"], ["60s", "60s"]],
-    qualities: [["1080p", "1080p HD"], ["720p", "720p"], ["2K", "2K"]],
-    defDur: "10s", defQual: "1080p",
+    qualities: [["720p", "720p"], ["1080p", "1080p HD"], ["2K", "2K"]],
+    defDur: "15s", defQual: "720p",
   },
   nsbot_omni: {
     ratios: [["9:16", "9:16"], ["16:9", "16:9"]],
     durations: [["10s", "10s"], ["15s", "15s"], ["30s", "30s"]],
-    qualities: [["1080p", "1080p HD"], ["720p", "720p"], ["2K", "2K"]],
-    defDur: "10s", defQual: "1080p",
+    qualities: [["720p", "720p"], ["1080p", "1080p HD"], ["2K", "2K"]],
+    defDur: "15s", defQual: "720p",
   },
 };
 
@@ -6883,6 +6883,21 @@ function onChangeTeleBotProfile(skipSave = false) {
   fillSel(arEl, spec.ratios, "9:16");
   fillSel(durEl, spec.durations, spec.defDur);
   fillSel(qEl, spec.qualities, spec.defQual);
+}
+
+function onChangeTeleVideoOpts(skipServerSync = false) {
+  const arEl = document.getElementById("teleAspectRatio");
+  const durEl = document.getElementById("teleDuration");
+  const qEl = document.getElementById("teleQuality");
+  const payload = {
+    aspect_ratio: arEl ? arEl.value : "9:16",
+    duration: durEl ? durEl.value : "15s",
+    quality: qEl ? qEl.value : "720p",
+  };
+  try { localStorage.setItem("ghepclip_tele_video_opts", JSON.stringify(payload)); } catch (e) {}
+  if (!skipServerSync && teleHasServerSession) {
+    api("/api/tele_web/update_settings", payload).then(() => pollTeleStatus()).catch(() => {});
+  }
 }
 
 async function openTeleWeb() {
@@ -6934,6 +6949,17 @@ function loadTelePromptLocal() {
     if (savedBp && bpEl && TELE_BOT_SPECS[savedBp]) bpEl.value = savedBp;
   } catch (e) {}
   onChangeTeleBotProfile(true);
+  try {
+    const savedOpts = JSON.parse(localStorage.getItem("ghepclip_tele_video_opts") || "null");
+    if (savedOpts && typeof savedOpts === "object") {
+      const arEl = document.getElementById("teleAspectRatio");
+      const durEl = document.getElementById("teleDuration");
+      const qEl = document.getElementById("teleQuality");
+      if (arEl && savedOpts.aspect_ratio && Array.from(arEl.options).some(o => o.value === savedOpts.aspect_ratio)) arEl.value = savedOpts.aspect_ratio;
+      if (durEl && savedOpts.duration && Array.from(durEl.options).some(o => o.value === savedOpts.duration)) durEl.value = savedOpts.duration;
+      if (qEl && savedOpts.quality && Array.from(qEl.options).some(o => o.value === savedOpts.quality)) qEl.value = savedOpts.quality;
+    }
+  } catch (e) {}
 }
 function saveTelePromptLocal() {
   try {
@@ -7082,6 +7108,7 @@ const BUILTIN_TELE_PROMPT_PACKS = [
     name: "Đồ bộ 2 clip (5 cặp • 1 lần up)",
     clipsPerImg: 2,
     duration: "15s",
+    quality: "720p",
     mode: "rotate",
     text: _DOBO_OPENERS.flatMap((op, i) => [op, _DOBO_CLOSERS[i]]).join("\n\n"),
   },
@@ -7089,6 +7116,7 @@ const BUILTIN_TELE_PROMPT_PACKS = [
     name: "Đồ ngủ 2 clip (5 cặp • 1 lần up)",
     clipsPerImg: 2,
     duration: "15s",
+    quality: "720p",
     mode: "rotate",
     text: _DONGU_OPENERS.flatMap((op, i) => [op, _DONGU_CLOSERS[i]]).join("\n\n"),
   },
@@ -7105,6 +7133,11 @@ function applyBuiltinTelePack(idx) {
     const durSel = document.getElementById("teleDuration");
     if (durSel && Array.from(durSel.options).some(o => o.value === pack.duration)) durSel.value = pack.duration;
   }
+  if (pack.quality) {
+    const qSel = document.getElementById("teleQuality");
+    if (qSel && Array.from(qSel.options).some(o => o.value === pack.quality)) qSel.value = pack.quality;
+  }
+  onChangeTeleVideoOpts();
   if (pack.mode === "rotate" && telePromptMode !== "rotate") {
     setTelePromptMode("rotate");
   }
@@ -7123,13 +7156,15 @@ function saveCurrentTelePromptPreset() {
   if (!text) return alert("Hãy nhập câu lệnh Prompt trước rồi mới bấm Lưu.");
   const mult = _getTeleClipsPerImg();
   const durEl = document.getElementById("teleDuration");
+  const qEl = document.getElementById("teleQuality");
   const duration = durEl ? (durEl.value || "15s") : "15s";
+  const quality = qEl ? (qEl.value || "720p") : "720p";
   const mode = (/\n\s*\n/.test(text) || telePromptMode === "rotate") ? "rotate" : telePromptMode;
-  const defName = mult > 1 ? `Bộ ${mult} clip (${duration})` : "Thoại miền Nam";
-  const name = prompt(`Đặt tên gợi nhớ (tự nhớ luôn ×${mult} clip/ảnh • ${duration} • ${mode === "rotate" ? "Luân phiên" : "1 Prompt"}):`, defName);
+  const defName = mult > 1 ? `Bộ ${mult} clip (${duration} ${quality})` : `Thoại miền Nam (${duration} ${quality})`;
+  const name = prompt(`Đặt tên gợi nhớ (tự nhớ luôn ×${mult} clip/ảnh • ${duration} • ${quality} • ${mode === "rotate" ? "Luân phiên" : "1 Prompt"}):`, defName);
   if (!name || !name.trim()) return;
   const list = getTeleSavedPrompts().filter(x => x.name !== name.trim());
-  list.push({ name: name.trim(), text, clipsPerImg: mult, duration, mode });
+  list.push({ name: name.trim(), text, clipsPerImg: mult, duration, quality, mode });
   try { localStorage.setItem(TELE_PROMPTS_KEY, JSON.stringify(list)); } catch (e) {}
   renderTeleSavedPrompts();
 }
@@ -7146,6 +7181,11 @@ function applyTeleSavedPrompt(idx) {
     const durSel = document.getElementById("teleDuration");
     if (durSel && Array.from(durSel.options).some(o => o.value === item.duration)) durSel.value = item.duration;
   }
+  if (item.quality) {
+    const qSel = document.getElementById("teleQuality");
+    if (qSel && Array.from(qSel.options).some(o => o.value === item.quality)) qSel.value = item.quality;
+  }
+  onChangeTeleVideoOpts();
   const wantMode = item.mode || (/\n\s*\n/.test(txt) ? "rotate" : "all");
   if (wantMode && telePromptMode !== wantMode) {
     setTelePromptMode(wantMode);
@@ -7166,14 +7206,17 @@ function renderTeleSavedPrompts() {
   const bar = document.getElementById("teleSavedPromptsBar");
   if (!bar) return;
   const builtinHtml = BUILTIN_TELE_PROMPT_PACKS.map((p, idx) =>
-    `<button class="small soft-matcha" style="padding:3px 9px; font-size:11.5px; font-weight:700;" onclick="applyBuiltinTelePack(${idx})" title="Bấm 1 cái tự bật ④ Luân phiên + ×${p.clipsPerImg || 1} clip/ảnh + nạp đủ bộ Prompt!">📦 ${escapeHtml(p.name)}</button>`
+    `<button class="small soft-matcha" style="padding:3px 9px; font-size:11.5px; font-weight:700;" onclick="applyBuiltinTelePack(${idx})" title="Bấm 1 cái tự bật ④ Luân phiên + ×${p.clipsPerImg || 1} clip/ảnh + ${p.duration || "15s"} + ${p.quality || "720p"} + nạp đủ bộ Prompt! (Bạn vẫn có thể tự đổi số clip/giây/720p-1080p sau khi bấm)">📦 ${escapeHtml(p.name)}</button>`
   ).join("");
   const list = getTeleSavedPrompts();
   const userHtml = list.map((it, idx) => {
-    const tag = (it.clipsPerImg && it.clipsPerImg > 1) || it.duration
-      ? ` <span style="opacity:0.75; font-size:10.5px;">(×${it.clipsPerImg || 1}${it.duration ? ` • ${escapeHtml(it.duration)}` : ""})</span>`
-      : "";
-    return `<button class="small soft-warm" style="padding:3px 8px; font-size:11.5px;" onclick="applyTeleSavedPrompt(${idx})" title="Bấm 1 cái tự bật ×${it.clipsPerImg || 1} clip/ảnh + ${escapeHtml(it.duration || "")} + nạp bộ Prompt đã lưu!">⭐ ${escapeHtml(it.name)}${tag} <span onclick="deleteTeleSavedPrompt(event, ${idx})" style="margin-left:4px; opacity:0.75;">×</span></button>`;
+    const meta = [
+      it.clipsPerImg ? `×${it.clipsPerImg}` : "",
+      it.duration || "",
+      it.quality || "",
+    ].filter(Boolean).join(" • ");
+    const tag = meta ? ` <span style="opacity:0.75; font-size:10.5px;">(${escapeHtml(meta)})</span>` : "";
+    return `<button class="small soft-warm" style="padding:3px 8px; font-size:11.5px;" onclick="applyTeleSavedPrompt(${idx})" title="Bấm 1 cái tự bật ${escapeHtml(meta || "bộ Prompt đã lưu")} + nạp Prompt!">⭐ ${escapeHtml(it.name)}${tag} <span onclick="deleteTeleSavedPrompt(event, ${idx})" style="margin-left:4px; opacity:0.75;">×</span></button>`;
   }).join("");
   bar.innerHTML = builtinHtml + userHtml;
 }
@@ -7380,7 +7423,14 @@ async function browseTeleOutFolder() {
 async function startTeleBatch() {
   if (teleHasServerSession && !teleWasRunning && teleRestoredPendingCount > 0 && !teleImages.length) {
     try {
-      await api("/api/tele_web/resume_pending", {});
+      const arEl = document.getElementById("teleAspectRatio");
+      const durEl = document.getElementById("teleDuration");
+      const qualEl = document.getElementById("teleQuality");
+      await api("/api/tele_web/resume_pending", {
+        aspect_ratio: arEl ? arEl.value : "9:16",
+        duration: durEl ? durEl.value : "15s",
+        quality: qualEl ? qualEl.value : "720p",
+      });
       startTeleStatusPolling();
       return;
     } catch (e) { alert(e.message); return; }
@@ -7422,8 +7472,8 @@ async function startTeleBatch() {
       skip_existing: false,
       auto_retry_end: autoRetryEl ? Boolean(autoRetryEl.checked) : true,
       aspect_ratio: arEl ? arEl.value : "9:16",
-      duration: durEl ? durEl.value : "10s",
-      quality: qualEl ? qualEl.value : "1080p",
+      duration: durEl ? durEl.value : "15s",
+      quality: qualEl ? qualEl.value : "720p",
       bot_profile: bpEl ? bpEl.value : "grok_studio",
       headless: hideEl ? Boolean(hideEl.checked) : false,
     });
@@ -8337,6 +8387,16 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                 self._send_json(TELE_PW.update_prompt(str(body.get("prompt") or "")))
                 return
 
+            if parsed.path == "/api/tele_web/update_settings":
+                self._send_json(
+                    TELE_PW.update_settings(
+                        aspect_ratio=body.get("aspect_ratio"),
+                        duration=body.get("duration"),
+                        quality=body.get("quality"),
+                    )
+                )
+                return
+
             if parsed.path == "/api/tele_web/pause":
                 self._send_json(TELE_PW.pause(str(body.get("reason") or "Người dùng tạm dừng")))
                 return
@@ -8358,7 +8418,13 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                 return
 
             if parsed.path == "/api/tele_web/resume_pending":
-                self._send_json(TELE_PW.resume_pending())
+                self._send_json(
+                    TELE_PW.resume_pending(
+                        aspect_ratio=body.get("aspect_ratio"),
+                        duration=body.get("duration"),
+                        quality=body.get("quality"),
+                    )
+                )
                 return
 
             if parsed.path == "/api/tele_web/retry_single":
