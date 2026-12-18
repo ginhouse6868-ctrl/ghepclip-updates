@@ -2485,23 +2485,36 @@ class TelegramPlaywrightQueue:
                 cx, cy = int(prep["cx"]), int(prep["cy"])
                 time.sleep(0.35)
 
-                # --- LAYER 1 (ToolGrokTele_Mac primary path + safe coords): Open Media Viewer -> ↓ Download ---
+                # --- LAYER 1 (100% ToolGrokTele_Mac vid_target.click first + safe-coord & DOM fallbacks): Open Media Viewer -> ↓ Download ---
+                chat_loc = self._active_chat_locator()
+                bub_loc = chat_loc.locator(f'.bubble[data-mid="{video_mid}"]').first
+                if bub_loc.count() == 0:
+                    bub_loc = page.locator(f'.bubble[data-mid="{video_mid}"]').first
+                vid_loc = bub_loc.locator(".attachment, .media-container, video, .video-play").first
+
                 viewer = page.locator(".media-viewer-whole").first
                 opened_viewer = False
                 try:
-                    for open_i in range(2):
+                    for open_i in range(3):
                         if open_i == 0:
+                            try:
+                                bub_loc.scroll_into_view_if_needed(timeout=5000)
+                                time.sleep(0.25)
+                                vid_loc.click(timeout=5000)
+                            except Exception:
+                                page.mouse.click(cx, cy)
+                        elif open_i == 1:
                             page.mouse.click(cx, cy)
                         else:
                             page.evaluate(
                                 "() => { const el = document.querySelector('[data-grok-vid-target=\"1\"]'); if (el) el.click(); }"
                             )
                         try:
-                            viewer.wait_for(state="visible", timeout=7000)
+                            viewer.wait_for(state="visible", timeout=6500)
                             opened_viewer = True
                             break
                         except Exception:
-                            time.sleep(0.6)
+                            time.sleep(0.55)
 
                     if opened_viewer:
                         time.sleep(0.85)
@@ -2528,13 +2541,16 @@ class TelegramPlaywrightQueue:
                 finally:
                     self._close_media_viewer_hard()
 
-                # --- LAYER 3: Safe coordinate right-click Context Menu -> Download ---
+                # --- LAYER 3: ToolGrokTele_Mac right-click + safe coordinate Context Menu -> Download ---
                 if download is None:
                     try:
                         prep = page.evaluate(_JS_PREPARE_VIDEO_TARGET, int(video_mid)) or prep
                         cx, cy = int(prep.get("cx", cx)), int(prep.get("cy", cy))
                         time.sleep(0.3)
-                        page.mouse.click(cx, cy, button="right")
+                        try:
+                            vid_loc.click(button="right", timeout=4000)
+                        except Exception:
+                            page.mouse.click(cx, cy, button="right")
                         time.sleep(0.55)
                         found_ctx = bool(page.evaluate(_JS_FIND_CONTEXT_DOWNLOAD))
                         if not found_ctx:
