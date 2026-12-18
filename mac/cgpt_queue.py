@@ -67,6 +67,8 @@ class ChatGPTImageQueue:
         self._logs: List[str] = []
         self._saved_hashes: Dict[str, str] = {}
         self._force_new_chat_next = False
+        self._active_worker_id = ""
+        self._active_worker_seen = 0.0
 
     def _log(self, msg: str) -> None:
         ts = time.strftime("%H:%M:%S")
@@ -74,11 +76,15 @@ class ChatGPTImageQueue:
         if len(self._logs) > 250:
             self._logs = self._logs[-250:]
 
-    def heartbeat(self, tab_url: str = "") -> Dict[str, Any]:
+    def heartbeat(self, tab_url: str = "", worker_id: str = "", visible: bool = True) -> Dict[str, Any]:
         with self._lock:
-            self._last_ext_ping = time.time()
+            now = time.time()
+            self._last_ext_ping = now
             if tab_url:
                 self._ext_url = tab_url
+            wid = str(worker_id or "").strip()
+            if wid and wid == self._active_worker_id:
+                self._active_worker_seen = now
             return self._snapshot_locked()
 
     def is_extension_connected(self) -> bool:
@@ -213,11 +219,20 @@ class ChatGPTImageQueue:
                 )
             return self._snapshot_locked()
 
-    def claim_next(self) -> Dict[str, Any]:
+    def claim_next(self, worker_id: str = "", visible: bool = True) -> Dict[str, Any]:
         with self._lock:
-            self._last_ext_ping = time.time()
+            now = time.time()
+            self._last_ext_ping = now
             if not self._running or self._paused or self._cancelled:
                 return {"action": "idle", "paused": self._paused, "pause_reason": self._pause_reason}
+
+            wid = str(worker_id or "").strip()
+            if wid:
+                # Single-tab worker lock: prevents 2 open chatgpt.com tabs from fighting & causing 1-done-1-error!
+                if self._active_worker_id and self._active_worker_id != wid and (now - self._active_worker_seen) < 25.0:
+                    return {"action": "standby", "owner": self._active_worker_id}
+                self._active_worker_id = wid
+                self._active_worker_seen = now
 
             # If a task is already marked running (e.g. page reloaded), return it again if stale or wait
             for it in self._items:

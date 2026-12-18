@@ -1,12 +1,12 @@
 {
-  "version": "9.35",
-  "updated_at": "2026-12-18 23:05:43",
-  "notes": "Chặn dứt điểm 100% lỗi lệch mẫu / lưu trùng ảnh ChatGPT: khoá chặt chỉ lấy ảnh từ lượt trả lời mới nhất của đúng tấm đang tạo, tự mở chat mới ngay sau mỗi tấm lỗi, và thêm tường lửa SHA-256 tự chặn lưu nhầm ảnh trùng.",
+  "version": "9.36",
+  "updated_at": "2026-12-18 23:53:33",
+  "notes": "Chặn dứt điểm lỗi 1 tấm xong – 1 tấm lỗi xen kẽ trên Tab Tạo Ảnh ChatGPT: khoá chỉ 1 tab chatgpt.com duy nhất được nhận lệnh (các tab phụ mở thừa tự động đứng yên, không tranh việc & không làm lệch mẫu).",
   "files": [
     {
       "name": "app.py",
-      "size": 318082,
-      "sha256": "db910ab72c0a4b51371b79973a2327ad1e50d0c6a4532ae3861201617c002a08"
+      "size": 318492,
+      "sha256": "99571a500a9f10ea9335fbc572f20e1693951c018ee36ee3c88e4e694ed738a4"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 31737,
-      "sha256": "e9fadfe47ae9edb469334e950e65764d7ebe706b563495664935d3e194705db5"
+      "size": 32568,
+      "sha256": "557c6cc715e857a09f7f382f2db5f65f8e6f96249618a27252b5622d2637f16e"
     },
     {
       "name": "tele_grok.py",
