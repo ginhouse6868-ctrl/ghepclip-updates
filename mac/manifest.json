@@ -1,12 +1,12 @@
 {
-  "version": "9.38",
-  "updated_at": "2026-12-19 11:10:19",
-  "notes": "Sửa lỗi 'Không bấm được nút tải video': tải lỗi thì tool ghi nhớ video Bot đã tạo, tắt hẳn & mở lại Chrome + dọn bộ nhớ đệm video (giữ đăng nhập) rồi tải lại đúng video đó — KHÔNG tạo lại, không tốn thêm lượt Grok.",
+  "version": "9.39",
+  "updated_at": "2026-12-19 12:01:59",
+  "notes": "Bảo trì chủ động sau mỗi 25 clip: tự tắt hẳn & mở lại Chrome Telegram + dọn sạch bộ nhớ đệm video (giữ nguyên đăng nhập) trước khi bị nghẹt, ngăn tận gốc lỗi không tải được video khi chạy lô dài.",
   "files": [
     {
       "name": "app.py",
       "size": 383356,
-      "sha256": "96d741583d1963ff03743dc694179149411868ed03b872f05f00394e52a4ff66"
+      "sha256": "a37f0dc7fc5921273be32b6236395735031eb718b2905eed3fcbc4cac6d443d5"
     },
     {
       "name": "merger.py",
@@ -25,8 +25,8 @@
     },
     {
       "name": "tele_pw_engine.py",
-      "size": 166503,
-      "sha256": "e7c20537de20a0d08ee4d93ec0712043d3097971f1bd6085079c4faffe216542"
+      "size": 167662,
+      "sha256": "f7f9d3e4467ba61e937e4086ae284e595758852eb52b2e25e62badda9aa1b90a"
     },
     {
       "name": "updater.py",

@@ -107,6 +107,8 @@ def clean_tele_profile_caches(profile_dir: Path, min_total_mb: float = 800.0) ->
             pass
     return round(total_mb, 1)
 
+HARD_RESTART_EVERY_CLIPS = 25  # preventive full Chrome restart + media cache wipe
+
 _PROGRESS_PCT_RE = re.compile(r"(\d{1,3})\s*%")
 
 try:
@@ -3307,6 +3309,7 @@ class TelegramPlaywrightQueue:
             self._poll_browser_state()
             self._consecutive_fails = 0
             clips_since_reload = 0
+            clips_since_hard_restart = 0
 
             while not self._stop_flag and not self._shutdown_flag:
                 if not self._wait_if_paused():
@@ -3315,7 +3318,17 @@ class TelegramPlaywrightQueue:
                     if not self._stop_flag and not self._shutdown_flag:
                         self.pause("Mất mạng Wi-Fi quá lâu — hãy kiểm tra kết nối mạng rồi bấm Tiếp tục.")
                     continue
-                if clips_since_reload >= 12 and self._is_page_alive():
+                if clips_since_hard_restart >= HARD_RESTART_EVERY_CLIPS:
+                    # PREVENTIVE: Telegram's video cache clogs after ~30-40 heavy clips -> restart Chrome & wipe cache BEFORE it breaks
+                    clips_since_hard_restart = 0
+                    clips_since_reload = 0
+                    self._log(f"🧹 Bảo trì định kỳ sau {HARD_RESTART_EVERY_CLIPS} clip: tắt & mở lại Chrome Telegram + dọn bộ nhớ đệm video (giữ đăng nhập) để không bao giờ nghẹt tải video...")
+                    if not self._hard_restart_browser_clean_cache():
+                        if not self._recover_dead_browser_if_needed():
+                            self.pause("Không mở lại được Chrome Telegram sau khi bảo trì — hãy bấm 'Mở Telegram Web K' rồi bấm Tiếp tục.")
+                            continue
+                    self._log("  ✓ Bảo trì xong — chạy tiếp lô với Chrome sạch.")
+                elif clips_since_reload >= 12 and self._is_page_alive():
                     clips_since_reload = 0
                     self._log("🧹 Tự làm mới nhẹ Telegram Web K sau 12 clip để xả RAM & tránh sập Chrome...")
                     try:
@@ -3513,6 +3526,7 @@ class TelegramPlaywrightQueue:
                         self._log(f"✓ Đã lưu {saved.name} ({size_mb} MB • {elapsed}s)")
                         self._consecutive_fails = 0
                         clips_since_reload += 1
+                        clips_since_hard_restart += 1
                         clip_succeeded = True
                         break
                     except Exception as exc:
