@@ -2457,9 +2457,10 @@ def _merge_reencode(
         ]
     )
 
-    # FAST PATH: When all clips share identical codec & resolution, use concat demuxer + single-stream
-    # hardware decode (-hwaccel videotoolbox) -> ~15x faster than multi-input CPU scale/pad concat!
-    fast_demux = (
+    # FAST PATH: When all clips share identical codec & resolution (and no per-clip tail trimming),
+    # use concat demuxer + single-stream hardware decode (-hwaccel videotoolbox).
+    has_trim = any(float(p.get("trim_end") or 0.0) > 0.5 for p in probes)
+    fast_demux = (not has_trim) and (
         _are_video_streams_compatible(probes)
         if not any_audio
         else (are_clips_copy_compatible(probes)[0] and all(bool(p["has_audio"]) for p in probes))
@@ -2544,20 +2545,30 @@ def _merge_reencode(
     filter_parts: List[str] = []
     concat_inputs: List[str] = []
     for idx, p in enumerate(probes):
+        t_end = float(p.get("trim_end") or 0.0)
+        v_pre = f"trim=0:{t_end:.3f},setpts=PTS-STARTPTS," if (t_end > 0.5 and t_end < float(p["duration"]) - 0.12) else ""
         if int(p["eff_width"]) == target_w and int(p["eff_height"]) == target_h:
-            filter_parts.append(f"[{idx}:v]setsar=1,format=yuv420p[v{idx}]")
+            filter_parts.append(f"[{idx}:v]{v_pre}setsar=1,format=yuv420p[v{idx}]")
         else:
             filter_parts.append(
-                f"[{idx}:v]scale={target_w}:{target_h}:force_original_aspect_ratio=decrease,"
+                f"[{idx}:v]{v_pre}scale={target_w}:{target_h}:force_original_aspect_ratio=decrease,"
                 f"pad={target_w}:{target_h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=yuv420p[v{idx}]"
             )
         if any_audio:
             if p["has_audio"]:
-                filter_parts.append(
-                    f"[{idx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a{idx}]"
-                )
+                if v_pre:
+                    f_st = max(0.0, t_end - 0.035)
+                    filter_parts.append(
+                        f"[{idx}:a]atrim=0:{t_end:.3f},asetpts=PTS-STARTPTS,"
+                        f"afade=t=out:st={f_st:.3f}:d=0.035,"
+                        f"aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a{idx}]"
+                    )
+                else:
+                    filter_parts.append(
+                        f"[{idx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a{idx}]"
+                    )
             else:
-                dur = max(0.1, float(p["duration"]) or 1.0)
+                dur = max(0.1, (t_end if v_pre else float(p["duration"])) or 1.0)
                 filter_parts.append(
                     f"anullsrc=r=48000:cl=stereo:d={dur:.3f}[a{idx}]"
                 )
@@ -2835,6 +2846,86 @@ def promote_best_hook(clip_paths: List[str]) -> Tuple[List[str], Dict[str, objec
     }
 
 
+def detect_smart_trim_end(ffmpeg: str, video_path: str, duration: float) -> Tuple[float, str]:
+    """
+    Detect trailing dead-air silence OR Grok's cut-off trailing garbage syllable/hum
+    (e.g. 'n...', 'ừm...', 'ch...') after the last spoken sentence.
+    Returns (cut_time_sec, reason). Returns (duration, 'clean') if nothing to trim.
+    """
+    import array as _array
+    import math as _math
+
+    dur = float(duration or 0.0)
+    if dur < 3.0:
+        return dur, "clean"
+    try:
+        res = subprocess.run(
+            [ffmpeg, "-v", "error", "-i", str(video_path), "-ac", "1", "-ar", "16000", "-f", "s16le", "-"],
+            capture_output=True,
+            timeout=15,
+            check=False,
+        )
+        pcm = res.stdout or b""
+    except Exception:
+        return dur, "clean"
+    if len(pcm) < 6400:
+        return dur, "clean"
+
+    samples = _array.array("h")
+    samples.frombytes(pcm[: len(pcm) - (len(pcm) % 2)])
+    step = 800  # 50ms at 16 kHz
+    dbs: List[float] = []
+    for i in range(0, len(samples), step):
+        ch = samples[i : i + step]
+        if len(ch) < 200:
+            continue
+        rms = _math.sqrt(sum(x * x for x in ch) / len(ch))
+        dbs.append(20.0 * _math.log10(rms / 32768.0) if rms > 0 else -90.0)
+    n = len(dbs)
+    if n < 40:
+        return dur, "clean"
+
+    speech_db = sorted(dbs)[int(n * 0.85)]
+    if speech_db < -38.0:
+        return dur, "clean"
+
+    sil_thr = min(-26.0, speech_db - 11.0)
+    deep_thr = min(-31.0, speech_db - 14.0)
+    max_trim_frames = min(int(3.5 / 0.05), int(n * 0.35))
+    min_keep_idx = max(int(2.0 / 0.05), n - max_trim_frames)
+    is_sil = [d <= sil_thr for d in dbs]
+
+    # Case A: pure trailing silence >= 0.25s (5 frames)
+    end_idx = n - 1
+    while end_idx > min_keep_idx and is_sil[end_idx]:
+        end_idx -= 1
+    if (n - 1) - end_idx >= 5:
+        cut_t = min(dur, (end_idx + 1) * 0.05 + 0.08)
+        if dur - cut_t >= 0.16:
+            return round(cut_t, 2), f"đoạn im cuối -{dur - cut_t:.2f}s"
+
+    # Case B: short cut-off trailing syllable / hum preceded by >= 150ms silence dip
+    burst_end = end_idx
+    burst_start = burst_end
+    while burst_start > min_keep_idx and not is_sil[burst_start]:
+        burst_start -= 1
+    burst_frames = burst_end - burst_start
+    if 1 <= burst_frames <= 12:
+        burst_peak = max(dbs[burst_start + 1 : burst_end + 1])
+        gap_end = burst_start
+        gap_start = gap_end
+        while gap_start > min_keep_idx and is_sil[gap_start]:
+            gap_start -= 1
+        gap_frames = gap_end - gap_start
+        gap_min = min(dbs[gap_start + 1 : gap_end + 1]) if gap_frames > 0 else 0.0
+        if gap_frames >= 3 and gap_min <= deep_thr and (burst_frames <= 9 or burst_peak <= speech_db - 4.0):
+            cut_t = min(dur, (gap_start + 1) * 0.05 + 0.06)
+            if dur - cut_t >= 0.16:
+                return round(cut_t, 2), f"âm dư cuối -{dur - cut_t:.2f}s"
+
+    return dur, "clean"
+
+
 def merge_clips(
     clip_paths: List[str],
     output_path: str,
@@ -2848,6 +2939,7 @@ def merge_clips(
     speed: float = 1.0,
     mute_original: bool = False,
     best_hook_first: bool = False,
+    trim_tail: bool = False,
 ) -> Dict[str, object]:
     """
     Merge clips in exact order into output_path, optionally promoting the most engaging
@@ -2893,7 +2985,19 @@ def merge_clips(
         )
 
     probes = [probe_video(p) for p in ordered_paths]
-    total_duration = sum(float(p["duration"]) for p in probes)
+    any_trimmed = False
+    if trim_tail and not mute_original:
+        trim_notes: List[str] = []
+        for p in probes:
+            if p.get("has_audio"):
+                cut_t, why = detect_smart_trim_end(ffmpeg, str(p["path"]), float(p["duration"]))
+                if cut_t < float(p["duration"]) - 0.15:
+                    p["trim_end"] = cut_t
+                    any_trimmed = True
+                    trim_notes.append(f"{os.path.basename(str(p['path']))} ({why})")
+        if trim_notes:
+            log(f"✂️ Tự cắt đoạn dư cuối clip: {', '.join(trim_notes)}")
+    total_duration = sum(float(p.get("trim_end") or p["duration"]) for p in probes)
     method_used = ""
 
     if speed_changed:
@@ -2902,7 +3006,7 @@ def merge_clips(
         log(f"Nhạc nền: {os.path.basename(resolved_music)} (âm lượng {int(round(music_volume * 100))}%)")
 
     try:
-        if mode == "gpu" or speed_changed or mute_original:
+        if mode == "gpu" or speed_changed or mute_original or any_trimmed:
             log(f"Đang xử lý bằng GPU Apple Silicon ({len(ordered_paths)} clip)...")
             rc, err, method_used = _merge_gpu_reencode(
                 ffmpeg,

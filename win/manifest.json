@@ -1,17 +1,17 @@
 {
-  "version": "9.39",
-  "updated_at": "2026-12-19 12:01:59",
-  "notes": "Bảo trì chủ động sau mỗi 25 clip: tự tắt hẳn & mở lại Chrome Telegram + dọn sạch bộ nhớ đệm video (giữ nguyên đăng nhập) trước khi bị nghẹt, ngăn tận gốc lỗi không tải được video khi chạy lô dài.",
+  "version": "9.40",
+  "updated_at": "2026-12-19 12:57:06",
+  "notes": "Tab Ghép Clip: thêm tính năng ✂️ Cắt dư cuối clip — tự phát hiện & cắt bỏ đoạn im lặng hoặc âm thừa bị cắt cụt (n..., ừm..., ch...) sau câu nói cuối mỗi video Grok trước khi ghép (có fade âm mượt không bị khựng); thêm xác nhận khi bấm Xoá hết trên Tab Tạo Video Grok.",
   "files": [
     {
       "name": "app.py",
-      "size": 325855,
-      "sha256": "d52911731fc78f88d9f8017b9295bb075fef8c81c5eed8561ec95c0e2b7bc8a4"
+      "size": 327118,
+      "sha256": "01362c7e663f50f600df349af9a9020345f8443c080cf666f35419d6b05c55a1"
     },
     {
       "name": "merger.py",
-      "size": 110206,
-      "sha256": "11afb189fb021200ff9386050b75d8cd6dc3ac8a7bdd02dcd9486f7dd903cc6f"
+      "size": 114488,
+      "sha256": "f14f4450e921128fc3e55dabf9daa22a81c06713fe674a6f19d0031de56ce991"
     },
     {
       "name": "cgpt_queue.py",

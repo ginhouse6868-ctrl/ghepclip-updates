@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.39"
+APP_VERSION = "9.40"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -102,6 +102,7 @@ class JobManager:
         speed: float = 1.0,
         mute_original: bool = False,
         best_hook_first: bool = False,
+        trim_tail: bool = False,
     ) -> None:
         with self._lock:
             if self.state["running"]:
@@ -153,7 +154,7 @@ class JobManager:
 
         self._worker = threading.Thread(
             target=self._run_worker,
-            args=(mode, low_priority, skip_existing, music_path, music_volume, speed, mute_original, best_hook_first),
+            args=(mode, low_priority, skip_existing, music_path, music_volume, speed, mute_original, best_hook_first, trim_tail),
             daemon=True,
         )
         self._worker.start()
@@ -172,12 +173,14 @@ class JobManager:
         speed: float = 1.0,
         mute_original: bool = False,
         best_hook_first: bool = False,
+        trim_tail: bool = False,
     ) -> None:
         bgm_note = f" | Nhạc nền: {os.path.basename(music_path)} ({int(round(music_volume * 100))}%)" if music_path else ""
         spd_note = f" | Tốc độ: x{speed:g}" if abs(speed - 1.0) > 1e-3 else ""
         hook_note = " | 🔥 Hook #1: Bật" if best_hook_first else ""
+        trim_note = " | ✂️ Cắt dư cuối: Bật" if trim_tail else ""
         self._log(
-            f"Bắt đầu ghép {self.state['total']} video | Chế độ: {mode}{spd_note}{hook_note} | "
+            f"Bắt đầu ghép {self.state['total']} video | Chế độ: {mode}{spd_note}{hook_note}{trim_note} | "
             f"Chạy nền êm ái: {'Bật' if low_priority else 'Tắt'}{bgm_note}"
         )
         total = self.state["total"]
@@ -240,6 +243,7 @@ class JobManager:
                     speed=speed,
                     mute_original=mute_original,
                     best_hook_first=best_hook_first,
+                    trim_tail=trim_tail,
                 )
                 method_vi = {
                     "stream_copy": "Siêu tốc",
@@ -2993,7 +2997,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.39</span>
+      <span class="sv-ver" id="appVerBadge">v9.40</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3046,6 +3050,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <label class="check" style="font-size:11.5px;" title="Tắt tiếng gốc của clip">
           <input id="muteOrig" type="checkbox" onchange="saveSpeedOpts()" />
           Tắt tiếng gốc
+        </label>
+        <label class="check" style="font-size:11.5px; color:var(--accent); font-weight:600;" title="Tự phát hiện và cắt bỏ đoạn im lặng hoặc âm thừa bị cắt cụt (n..., ừm..., ch...) sau câu nói cuối mỗi clip Grok">
+          <input id="trimTail" type="checkbox" checked onchange="saveSpeedOpts()" />
+          ✂️ Cắt dư cuối clip
         </label>
         <div id="foodHookRow" class="row hidden" style="gap:6px;">
           <label class="check" style="font-size:11.5px; color:var(--warm); font-weight:700;">
@@ -5284,6 +5292,8 @@ function saveSpeedOpts() {
     localStorage.setItem("ghepclip_cat_v34", currentCategory);
     localStorage.setItem("ghepclip_speed", document.getElementById("clipSpeed").value);
     localStorage.setItem("ghepclip_mute_orig", document.getElementById("muteOrig").checked ? "1" : "0");
+    const trimEl = document.getElementById("trimTail");
+    if (trimEl) localStorage.setItem("ghepclip_trim_tail", trimEl.checked ? "1" : "0");
     localStorage.setItem("ghepclip_best_hook", (currentCategory === "food" && document.getElementById("bestHookFirst").checked) ? "1" : "0");
   } catch (e) {}
   updatePresetButtons();
@@ -5330,6 +5340,8 @@ function loadSavedMusic() {
       document.getElementById("bestHookFirst").checked = false;
       document.getElementById("muteOrig").checked = false;
     }
+    const trimEl = document.getElementById("trimTail");
+    if (trimEl) trimEl.checked = (localStorage.getItem("ghepclip_trim_tail") !== "0");
   } catch (e) {}
   updateMusicVolLabel();
   updatePresetButtons();
@@ -5342,6 +5354,7 @@ function getMusicOptions() {
     speed: Number(document.getElementById("clipSpeed") ? document.getElementById("clipSpeed").value : 1),
     mute_original: isFood ? true : Boolean(document.getElementById("muteOrig") && document.getElementById("muteOrig").checked),
     best_hook_first: isFood && Boolean(document.getElementById("bestHookFirst") && document.getElementById("bestHookFirst").checked),
+    trim_tail: !isFood && Boolean(document.getElementById("trimTail") && document.getElementById("trimTail").checked),
   };
 }
 async function browseMusicFile() {
@@ -7996,6 +8009,9 @@ function _resetTeleUiToEmpty() {
   });
 }
 async function clearTeleAllOld() {
+  if (teleHasServerSession || teleImages.length > 0) {
+    if (!confirm("Xoá sạch danh sách ảnh & tiến độ hiện tại trên Tab Tạo Video Grok?\n(Các video .mp4 đã tải về máy vẫn giữ nguyên.)")) return;
+  }
   try {
     if (teleHasServerSession) await api("/api/tele_web/clear", {});
     _resetTeleUiToEmpty();
@@ -8460,6 +8476,7 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                     speed=float(body.get("speed", 1.0)),
                     mute_original=bool(body.get("mute_original", False)),
                     best_hook_first=bool(body.get("best_hook_first", False)),
+                    trim_tail=bool(body.get("trim_tail", False)),
                 )
                 self._send_json({"ok": True})
                 return
