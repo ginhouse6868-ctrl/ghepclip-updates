@@ -1,12 +1,12 @@
 {
-  "version": "9.37",
-  "updated_at": "2026-12-19 08:11:07",
-  "notes": "Tab Ghép Clip: thêm nút 🗑️ Xoá tất cả sau khi ghép xong (giữ nguyên video & clip gốc) và nút 🎞️ Chọn từng clip cạnh Chọn thư mục (chọn lẻ nhiều clip, bấm tiếp để thêm dần, không tốn thêm dung lượng).",
+  "version": "9.38",
+  "updated_at": "2026-12-19 11:10:19",
+  "notes": "Sửa lỗi 'Không bấm được nút tải video': tải lỗi thì tool ghi nhớ video Bot đã tạo, tắt hẳn & mở lại Chrome + dọn bộ nhớ đệm video (giữ đăng nhập) rồi tải lại đúng video đó — KHÔNG tạo lại, không tốn thêm lượt Grok.",
   "files": [
     {
       "name": "app.py",
-      "size": 383299,
-      "sha256": "25266ce20ab6f6e9d8cebdfc323311ca0111249c36f1d8166232202abe7dddd6"
+      "size": 383356,
+      "sha256": "96d741583d1963ff03743dc694179149411868ed03b872f05f00394e52a4ff66"
     },
     {
       "name": "merger.py",
@@ -25,8 +25,8 @@
     },
     {
       "name": "tele_pw_engine.py",
-      "size": 161660,
-      "sha256": "fb212a2dde6501a74931c22c2acc3ef04b9685b6dee05bd3e5471485f6cf983f"
+      "size": 166503,
+      "sha256": "e7c20537de20a0d08ee4d93ec0712043d3097971f1bd6085079c4faffe216542"
     },
     {
       "name": "updater.py",

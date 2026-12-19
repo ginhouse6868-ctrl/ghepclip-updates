@@ -859,6 +859,7 @@ class TelePwItem:
     elapsed_sec: float = 0.0
     size_mb: float = 0.0
     retries: int = 0
+    pending_video_mid: int = 0  # Bot already rendered this video but download failed -> re-download later (0 Grok quota)
 
 
 class TelegramPlaywrightQueue:
@@ -998,6 +999,7 @@ class TelegramPlaywrightQueue:
                         "elapsed_sec": it.elapsed_sec,
                         "size_mb": it.size_mb,
                         "retries": it.retries,
+                        "pending_video_mid": it.pending_video_mid,
                     }
                     for it in self._items
                 ],
@@ -1038,6 +1040,7 @@ class TelegramPlaywrightQueue:
                         elapsed_sec=float(r.get("elapsed_sec") or 0.0),
                         size_mb=float(r.get("size_mb") or 0.0),
                         retries=int(r.get("retries") or 0),
+                        pending_video_mid=int(r.get("pending_video_mid") or 0),
                     )
                 )
             if not restored:
@@ -2679,7 +2682,7 @@ class TelegramPlaywrightQueue:
         self._sleep_cancelable(1.0)
 
         last_err: Optional[Exception] = None
-        for attempt in range(1, 4):
+        for attempt in range(1, 5):
             if self._stop_flag or self._shutdown_flag or self._skip_flag:
                 raise RuntimeError("Đã dừng/bỏ qua")
 
@@ -2821,9 +2824,15 @@ class TelegramPlaywrightQueue:
             except Exception as exc:
                 last_err = exc
                 self._close_media_viewer_hard()
-                if attempt < 3 and not self._stop_flag and not self._shutdown_flag and not self._skip_flag:
-                    self._log(f"  ↻ Thử tải lại video #{video_mid} (lần {attempt + 1}/3)...")
-                    if attempt == 2:
+                if attempt < 4 and not self._stop_flag and not self._shutdown_flag and not self._skip_flag:
+                    self._log(f"  ↻ Thử tải lại video #{video_mid} (lần {attempt + 1}/4)...")
+                    if attempt == 3:
+                        # Root fix: Telegram's media cache (Service Worker) gets clogged after many heavy videos.
+                        # Fully restart Chrome + wipe ONLY media caches (login kept) then download the SAME video.
+                        self._log("  🧹 Tắt hẳn & mở lại Chrome Telegram + dọn bộ nhớ đệm video (giữ đăng nhập) rồi tải lại đúng video vừa tạo...")
+                        self._hard_restart_browser_clean_cache()
+                        page = self._page
+                    elif attempt == 2:
                         # After Mac/Win sleep or browser crash, refresh Telegram Web K ONCE and still download the SAME finished video_mid!
                         self._log("  ↻ Tự làm mới trang Telegram Web K rồi tải tiếp đúng video vừa tạo...")
                         try:
@@ -2844,7 +2853,37 @@ class TelegramPlaywrightQueue:
                 else:
                     break
 
-        raise RuntimeError(f"Tải video từ Telegram thất bại sau 3 lần thử: {last_err}")
+        raise RuntimeError(f"Tải video từ Telegram thất bại sau 4 lần thử: {last_err}")
+
+    def _hard_restart_browser_clean_cache(self) -> bool:
+        """Close Chrome completely, wipe only media/Service-Worker caches (login kept), relaunch & re-enter Bot chat."""
+        with self._lock:
+            want_headless = self._headless_pref
+        try:
+            self._close_browser_internal()
+        except Exception:
+            pass
+        # Wait for Chrome to release its profile lock before cleaning
+        lock_deadline = time.time() + 6.0
+        while time.time() < lock_deadline:
+            if not (self._profile_dir / "SingletonLock").exists() and not (self._profile_dir / "lockfile").exists():
+                break
+            time.sleep(0.4)
+        try:
+            reclaimed = clean_tele_profile_caches(self._profile_dir, min_total_mb=0.0)
+            if reclaimed > 0:
+                self._log(f"  🧹 Đã dọn {reclaimed:.0f} MB bộ nhớ đệm video Telegram (giữ nguyên đăng nhập).")
+        except Exception:
+            pass
+        try:
+            ok = self._ensure_browser(headless=want_headless, force_relaunch=True)
+            if not ok or not self._is_page_alive():
+                return False
+            self._wait_chat_fully_ready(timeout=30.0, settle_sec=2.0)
+            st = self._ensure_correct_bot_chat()
+            return bool(st.get("hasChatInput"))
+        except Exception:
+            return False
 
     def _wait_for_bot_message(
         self, after_mid: int, matcher: Callable[[Dict[str, Any]], bool], timeout: float = 20.0
@@ -3322,6 +3361,32 @@ class TelegramPlaywrightQueue:
                 for inline_try in range(1, max_inline_attempts + 1):
                     if self._stop_flag or self._shutdown_flag or self._skip_flag:
                         break
+                    vid_mid = 0
+                    # Bot already rendered this clip earlier but download failed -> re-download it first (0 Grok quota!)
+                    if item.pending_video_mid and inline_try == 1:
+                        pmid = int(item.pending_video_mid)
+                        with self._lock:
+                            item.pending_video_mid = 0
+                            item.message = "💾 Đang tải lại video Bot đã tạo sẵn (không tốn lượt Grok)..."
+                        self._log(f"  💾 Tải lại video #{pmid} Bot đã tạo sẵn cho {item.image_name} (không tạo mới)...")
+                        try:
+                            if not self._is_page_alive():
+                                self._hard_restart_browser_clean_cache()
+                            saved = self._step7_download_video(pmid, Path(item.output_path))
+                            elapsed = round(time.time() - t_start, 1)
+                            size_mb = round(saved.stat().st_size / (1024 * 1024), 2)
+                            with self._lock:
+                                item.status = "done"
+                                item.elapsed_sec = elapsed
+                                item.size_mb = size_mb
+                                item.message = f"Xong ({size_mb} MB • tải lại, không tốn lượt)"
+                                self._save_queue_state_locked()
+                            self._log(f"✓ Đã lưu {saved.name} ({size_mb} MB) — tải lại video có sẵn, không tốn lượt Grok!")
+                            self._consecutive_fails = 0
+                            clip_succeeded = True
+                            break
+                        except Exception as exc_p:
+                            self._log(f"  ↳ Video cũ không tải được nữa ({str(exc_p)[:60]}) — tạo lại video mới...")
                     try:
                         if not self._is_page_alive():
                             with self._lock:
@@ -3457,6 +3522,12 @@ class TelegramPlaywrightQueue:
                             err_s = "Ổ cứng đầy nên Chrome hủy tải video (hãy dọn trống 3-5 GB rồi tạo lại)"
                         last_err_s = err_s
                         self._log(f"[!] #{item.index + 1} ({item.image_name}) lần {inline_try}/{max_inline_attempts}: {err_s}")
+                        if "tải video từ telegram thất bại" in low_err and vid_mid:
+                            # Video already exists on Telegram -> remember it, DON'T re-render now (saves Grok quota)
+                            with self._lock:
+                                item.pending_video_mid = int(vid_mid)
+                            self._log("  ↳ Ghi nhớ video đã tạo — cuối lượt tự tải lại đúng video này (không tốn lượt Grok).")
+                            break
                         is_browser_closed = (
                             "has been closed" in low_err
                             or "target closed" in low_err
@@ -3506,6 +3577,8 @@ class TelegramPlaywrightQueue:
                         if skipped_by_user:
                             item.retries = 2  # Don't auto-retry explicitly skipped item
                             item.message = "⏭ Đã bỏ qua"
+                        elif item.pending_video_mid:
+                            item.message = "⏳ Chưa tải được video từ Telegram — cuối lượt tự tải lại video có sẵn (không tốn lượt Grok)"
                         else:
                             item.message = f"Lỗi: {last_err_s[:80]}"
                         self._save_queue_state_locked()

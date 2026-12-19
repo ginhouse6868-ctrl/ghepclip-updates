@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.37"
+APP_VERSION = "9.38"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -2993,7 +2993,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.37</span>
+      <span class="sv-ver" id="appVerBadge">v9.38</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -6471,7 +6471,7 @@ function _explainErrorReasonAndFix(rawMsg) {
     return { reason: "Bot đang bị quá tải tạm thời", fix: "Đợi 30 giây hoặc tăng 'Nghỉ' lên 8s rồi bấm Tiếp tục / ↻ Tạo lại." };
   }
   if (low.includes("locator.click") || low.includes("tải video từ telegram") || low.includes("nút tải video") || low.includes("bong bóng video")) {
-    return { reason: "Telegram Web bị kẹt giao diện lúc bấm tải video", fix: "Bấm 'Cập nhật' lên bản mới nhất hoặc tắt tạm 'Chạy ẩn hoàn toàn' rồi bấm ↻ Tạo lại." };
+    return { reason: "Telegram Web bị nghẹt bộ nhớ đệm lúc tải video", fix: "Không cần làm gì — tool đã ghi nhớ video Bot tạo sẵn, cuối lượt tự dọn bộ nhớ đệm & tải lại đúng video đó (không tốn lượt Grok)." };
   }
   if (low.includes("timeout") || low.includes("quá thời gian") || low.includes("chưa nhận được video") || low.includes("chưa trả video") || low.includes("quá lâu")) {
     return { reason: "Bot xử lý lâu hơn thời gian chờ", fix: "Tăng ô 'Chờ' lên 8–10 phút rồi bấm nút ↻ tạo lại dòng này." };
