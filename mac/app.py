@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.36"
+APP_VERSION = "9.37"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -435,6 +435,74 @@ def pick_macos_images(prompt: str = "Chọn 1 hoặc nhiều ảnh sản phẩm"
     res = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, check=False)
     lines = [ln.strip() for ln in (res.stdout or "").splitlines() if ln.strip()]
     return lines
+
+
+def pick_macos_videos(prompt: str = "Chọn 1 hoặc nhiều clip cần ghép") -> List[str]:
+    safe = prompt.replace('"', '\\"')
+    script = (
+        'try\n'
+        '  tell application "System Events" to activate\n'
+        f'  set flist to choose file with prompt "{safe}" of type {{"public.movie"}} with multiple selections allowed\n'
+        '  set out to ""\n'
+        '  repeat with f in flist\n'
+        '    set out to out & POSIX path of f & linefeed\n'
+        '  end repeat\n'
+        '  return out\n'
+        'on error\n'
+        '  return ""\n'
+        'end try'
+    )
+    res = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, check=False)
+    return [ln.strip() for ln in (res.stdout or "").splitlines() if ln.strip()]
+
+
+STAGED_CLIPS_DIR = Path.home() / "GhepClip_ChonLe"
+_STAGE_VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".mkv"}
+
+
+def stage_selected_clips(paths: List[str], append: bool) -> Dict[str, Any]:
+    """Gather individually picked clips into one working folder (hardlink = 0 MB extra, fallback copy keeps mtime)."""
+    import shutil as _sh
+    STAGED_CLIPS_DIR.mkdir(parents=True, exist_ok=True)
+    if not append:
+        for f in STAGED_CLIPS_DIR.iterdir():
+            if f.is_file():
+                try:
+                    f.unlink()
+                except Exception:
+                    pass
+    added = 0
+    valid = [Path(p) for p in paths if Path(p).is_file() and Path(p).suffix.lower() in _STAGE_VIDEO_EXTS]
+    for src in valid:
+        dst = STAGED_CLIPS_DIR / src.name
+        if dst.exists():
+            try:
+                if dst.samefile(src) or dst.stat().st_size == src.stat().st_size:
+                    continue
+            except Exception:
+                pass
+            n = 2
+            while dst.exists():
+                dst = STAGED_CLIPS_DIR / f"{src.stem}_lan{n}{src.suffix}"
+                n += 1
+        try:
+            os.link(src, dst)
+        except Exception:
+            _sh.copy2(src, dst)
+        added += 1
+    total = sum(1 for f in STAGED_CLIPS_DIR.iterdir() if f.is_file() and f.suffix.lower() in _STAGE_VIDEO_EXTS)
+    out_base = valid[0].parent if valid else STAGED_CLIPS_DIR
+    return {"folder": str(STAGED_CLIPS_DIR), "output_dir": str(out_base / "output_merged"), "added": added, "total": total}
+
+
+def clear_staged_clips() -> None:
+    if STAGED_CLIPS_DIR.is_dir():
+        for f in STAGED_CLIPS_DIR.iterdir():
+            if f.is_file():
+                try:
+                    f.unlink()
+                except Exception:
+                    pass
 
 
 def open_in_finder(path: str) -> None:
@@ -2925,7 +2993,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.36</span>
+      <span class="sv-ver" id="appVerBadge">v9.37</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3025,8 +3093,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <div style="display:flex; flex-direction:column; gap:7px;">
               <div class="row" style="gap:6px; flex-wrap:nowrap;">
                 <input id="srcFolder" type="text" placeholder="Chọn thư mục chứa clip..." style="flex:1;" />
-                <button class="small soft-matcha" onclick="browseSrcFolder()" title="Chọn thư mục clip">📂 Chọn</button>
                 <button id="scanBtn" class="small" onclick="scanSrcFolder()" title="Quét lại">↻</button>
+              </div>
+              <div class="row" style="gap:6px; flex-wrap:nowrap;">
+                <button class="small soft-matcha" style="flex:1;" onclick="browseSrcFolder()" title="Chọn cả thư mục clip">📂 Chọn thư mục</button>
+                <button class="small soft-warm" style="flex:1;" onclick="addSingleClips()" title="Chọn lẻ từng clip (giữ Cmd để chọn nhiều) — bấm tiếp để thêm dần">🎞️ Chọn từng clip</button>
               </div>
               <div class="row" style="gap:6px; flex-wrap:nowrap;">
                 <input id="outFolder" type="text" placeholder="Lưu tại: <thư mục clip>/output_merged" style="flex:1;" />
@@ -3123,6 +3194,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
               </div>
               <div class="row" style="gap:6px;">
                 <button id="openOutBtn" class="small soft-matcha hidden" onclick="openOutputFolder()">📂 Mở thư mục kết quả</button>
+                <button id="clearAllMergeBtn" class="small danger hidden" onclick="clearAllMergeWorkspace()" title="Xoá sạch danh sách trên màn hình (video đã ghép & clip gốc vẫn giữ nguyên)">🗑️ Xoá tất cả</button>
                 <button id="cancelBtn" class="small danger hidden" onclick="cancelJob()">✕ Dừng</button>
               </div>
             </div>
@@ -3820,6 +3892,45 @@ async function checkEnv() {
   } catch (e) {}
 }
 setInterval(() => { api("/api/env").then(i => _updateDiskBadge(i.free_disk_gb)).catch(() => {}); }, 35000);
+
+let stagedClipsDir = "";
+async function addSingleClips() {
+  try {
+    const r = await api("/api/pick_videos", { prompt: "Chọn 1 hoặc nhiều clip cần ghép (giữ Cmd để chọn nhiều)" });
+    const paths = (r && r.paths) || [];
+    if (!paths.length) return;
+    const srcEl = document.getElementById("srcFolder");
+    const append = Boolean(stagedClipsDir && srcEl.value.trim() === stagedClipsDir);
+    const st = await api("/api/stage_clips", { paths, append });
+    stagedClipsDir = st.folder;
+    srcEl.value = st.folder;
+    const outEl = document.getElementById("outFolder");
+    if (!append || !outEl.value.trim()) outEl.value = st.output_dir;
+    await scanSrcFolder();
+  } catch (e) { alert(e.message); }
+}
+async function clearAllMergeWorkspace() {
+  if (!confirm("Xoá sạch danh sách bộ clip & kết quả ghép trên màn hình?\n\n✓ Video đã ghép và clip gốc vẫn GIỮ NGUYÊN trên máy.")) return;
+  const srcEl = document.getElementById("srcFolder");
+  try {
+    await api("/api/job_clear", { clear_staged: Boolean(stagedClipsDir && srcEl.value.trim() === stagedClipsDir) });
+  } catch (e) { alert(e.message); return; }
+  scannedGroups = [];
+  if (typeof scannedAllFiles !== "undefined") scannedAllFiles = [];
+  selectedIds = new Set();
+  lastScanMeta = { total_files: 0, group_by: (lastScanMeta && lastScanMeta.group_by) || "name" };
+  lastOutputDir = "";
+  srcEl.value = "";
+  document.getElementById("outFolder").value = "";
+  const card = document.getElementById("progressCard"); if (card) card.classList.add("hidden");
+  const rows = document.getElementById("jobRows"); if (rows) rows.innerHTML = "";
+  const lb = document.getElementById("logBox"); if (lb) lb.textContent = "";
+  const sz = document.getElementById("splitDropZone"); if (sz) sz.classList.add("hidden");
+  const sum = document.getElementById("scanSummary"); if (sum) { sum.textContent = "Chưa chọn thư mục"; sum.className = "pill"; }
+  const list = document.getElementById("groupList");
+  if (list) list.innerHTML = `<div class="empty-state" style="padding:72px 20px;"><div style="font-size:28px; margin-bottom:8px;">🎬</div>Bấm <b>📂 Chọn thư mục</b> hoặc <b>🎞️ Chọn từng clip</b> ở cột trái để bắt đầu lô mới.</div>`;
+  updateBatchButton();
+}
 
 async function browseSrcFolder() {
   try {
@@ -5659,6 +5770,7 @@ async function pollStatus() {
       bgHint.classList.remove("hidden");
       openBtn.classList.toggle("hidden", !lastOutputDir);
       envPill.textContent = `Đang chạy ngầm ${s.completed}/${s.total}`;
+      const cab = document.getElementById("clearAllMergeBtn"); if (cab) cab.classList.add("hidden");
     } else {
       if (mergeWasRunning && !s.cancelled) {
         mergeWasRunning = false;
@@ -5672,6 +5784,7 @@ async function pollStatus() {
       }
       updateBatchButton();
       cancelBtn.classList.add("hidden");
+      const cab2 = document.getElementById("clearAllMergeBtn"); if (cab2) cab2.classList.remove("hidden");
       bgHint.classList.add("hidden");
       openBtn.classList.toggle("hidden", !lastOutputDir);
       if (s.cancelled) {
@@ -8277,6 +8390,29 @@ class GhepClipHandler(BaseHTTPRequestHandler):
             if parsed.path == "/api/pick_file":
                 path = pick_macos_file(str(body.get("prompt") or "Chọn file video"))
                 self._send_json({"path": path or ""})
+                return
+
+            if parsed.path == "/api/pick_videos":
+                self._send_json({"paths": pick_macos_videos(str(body.get("prompt") or "Chọn 1 hoặc nhiều clip cần ghép"))})
+                return
+
+            if parsed.path == "/api/stage_clips":
+                self._send_json(stage_selected_clips(list(body.get("paths") or []), bool(body.get("append", False))))
+                return
+
+            if parsed.path == "/api/job_clear":
+                with JOB_MANAGER._lock:
+                    if JOB_MANAGER.state.get("running"):
+                        raise ValueError("Đang ghép dở — hãy bấm Dừng hoặc chờ xong rồi mới Xoá tất cả.")
+                    JOB_MANAGER.state.update({
+                        "done": False, "cancelled": False, "output_dir": "", "started_at": 0.0, "finished_at": 0.0,
+                        "total": 0, "completed": 0, "succeeded": 0, "failed": 0, "skipped": 0,
+                        "current_index": -1, "current_id": "", "current_progress": 0.0, "current_stage": "",
+                        "overall_progress": 0.0, "items": [], "logs": [],
+                    })
+                if bool(body.get("clear_staged")):
+                    clear_staged_clips()
+                self._send_json({"ok": True})
                 return
 
             if parsed.path == "/api/pick_audio":

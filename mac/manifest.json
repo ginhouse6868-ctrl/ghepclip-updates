@@ -1,12 +1,12 @@
 {
-  "version": "9.36",
-  "updated_at": "2026-12-18 23:53:33",
-  "notes": "Chặn dứt điểm lỗi 1 tấm xong – 1 tấm lỗi xen kẽ trên Tab Tạo Ảnh ChatGPT: khoá chỉ 1 tab chatgpt.com duy nhất được nhận lệnh (các tab phụ mở thừa tự động đứng yên, không tranh việc & không làm lệch mẫu).",
+  "version": "9.37",
+  "updated_at": "2026-12-19 08:11:07",
+  "notes": "Tab Ghép Clip: thêm nút 🗑️ Xoá tất cả sau khi ghép xong (giữ nguyên video & clip gốc) và nút 🎞️ Chọn từng clip cạnh Chọn thư mục (chọn lẻ nhiều clip, bấm tiếp để thêm dần, không tốn thêm dung lượng).",
   "files": [
     {
       "name": "app.py",
-      "size": 376337,
-      "sha256": "67308d67e63fb049fd55c6b799507fc77ed13cf1ca0b900cd9be51cacec97310"
+      "size": 383299,
+      "sha256": "25266ce20ab6f6e9d8cebdfc323311ca0111249c36f1d8166232202abe7dddd6"
     },
     {
       "name": "merger.py",
