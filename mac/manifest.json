@@ -1,12 +1,12 @@
 {
-  "version": "9.40",
-  "updated_at": "2026-12-19 12:57:06",
-  "notes": "Tab Ghép Clip: thêm tính năng ✂️ Cắt dư cuối clip — tự phát hiện & cắt bỏ đoạn im lặng hoặc âm thừa bị cắt cụt (n..., ừm..., ch...) sau câu nói cuối mỗi video Grok trước khi ghép (có fade âm mượt không bị khựng); thêm xác nhận khi bấm Xoá hết trên Tab Tạo Video Grok.",
+  "version": "9.41",
+  "updated_at": "2026-12-19 13:32:28",
+  "notes": "Chế độ App Native thật (macOS WKWebView & Windows WebView2): giao diện GhepClip chạy độc lập như 1 ứng dụng thật trên Dock/Applications, tách hẳn khỏi Google Chrome (tắt Chrome app vẫn chạy bình thường), tự lưu cài đặt/prompt và hỗ trợ tự khởi động lại khi bấm Cập nhật.",
   "files": [
     {
       "name": "app.py",
-      "size": 384657,
-      "sha256": "b612c18e07fe854ab8611eef91c0884b31bfd988b595778ec3ba36670bfc1a94"
+      "size": 387273,
+      "sha256": "09eb548d594809aae9b1cd45190a5ba67a8776687e6ac7badee0eccc7445778c"
     },
     {
       "name": "merger.py",
@@ -30,8 +30,8 @@
     },
     {
       "name": "updater.py",
-      "size": 12686,
-      "sha256": "96bf7bbc0c09b8140f06f25faec2b6b4852174f25c1eb552cd3ccab41f8a334d"
+      "size": 13687,
+      "sha256": "10f33a341120955286dd6ea21678bf3bbfe77d87b341bd7bb0b7472805d6a4eb"
     }
   ]
 }

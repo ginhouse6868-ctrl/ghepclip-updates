@@ -288,23 +288,38 @@ def schedule_self_restart(
         except Exception:
             pass
 
-        # Spawn a tiny detached helper that waits for port 8765 to free up, then launches updated app.py --no-open
+        # Spawn a tiny detached helper that waits for port 8765 to free up, then launches updated app
+        is_native = os.environ.get("GHEPCLIP_NATIVE_WINDOW") == "1"
+        bundle_path = ""
+        if is_native and sys.platform == "darwin":
+            try:
+                cand_bundle = Path(app_dir).resolve().parent.parent.parent
+                if cand_bundle.suffix == ".app" and cand_bundle.is_dir():
+                    bundle_path = str(cand_bundle)
+            except Exception:
+                bundle_path = ""
+
         helper_code = (
             "import os, subprocess, sys, time\n"
-            "time.sleep(1.1)\n"
-            "cmd = [sys.executable, sys.argv[1], '--no-open']\n"
-            "if sys.platform == 'darwin' and os.path.exists('/usr/bin/arch'):\n"
-            "    try:\n"
-            "        if subprocess.check_output(['/usr/sbin/sysctl', '-n', 'hw.optional.arm64'], text=True).strip() == '1':\n"
-            "            cmd = ['/usr/bin/arch', '-arm64'] + cmd\n"
-            "    except Exception:\n"
-            "        pass\n"
-            "kw = {'cwd': sys.argv[2], 'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL, 'stdin': subprocess.DEVNULL}\n"
-            "if sys.platform == 'win32':\n"
-            "    kw['creationflags'] = getattr(subprocess, 'CREATE_NO_WINDOW', 0x08000000) | getattr(subprocess, 'DETACHED_PROCESS', 0x00000008)\n"
+            "time.sleep(1.35)\n"
+            "is_native = sys.argv[3] == '1'\n"
+            "bundle_path = sys.argv[4]\n"
+            "if is_native and bundle_path and sys.platform == 'darwin' and os.path.exists('/usr/bin/open'):\n"
+            "    subprocess.Popen(['/usr/bin/open', '-n', bundle_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, start_new_session=True)\n"
             "else:\n"
-            "    kw['start_new_session'] = True\n"
-            "subprocess.Popen(cmd, **kw)\n"
+            "    cmd = [sys.executable, sys.argv[1]] if is_native else [sys.executable, sys.argv[1], '--no-open']\n"
+            "    if sys.platform == 'darwin' and os.path.exists('/usr/bin/arch'):\n"
+            "        try:\n"
+            "            if subprocess.check_output(['/usr/sbin/sysctl', '-n', 'hw.optional.arm64'], text=True).strip() == '1':\n"
+            "                cmd = ['/usr/bin/arch', '-arm64'] + cmd\n"
+            "        except Exception:\n"
+            "            pass\n"
+            "    kw = {'cwd': sys.argv[2], 'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL, 'stdin': subprocess.DEVNULL}\n"
+            "    if sys.platform == 'win32':\n"
+            "        kw['creationflags'] = getattr(subprocess, 'CREATE_NO_WINDOW', 0x08000000) | getattr(subprocess, 'DETACHED_PROCESS', 0x00000008)\n"
+            "    else:\n"
+            "        kw['start_new_session'] = True\n"
+            "    subprocess.Popen(cmd, **kw)\n"
         )
         popen_kw: Dict[str, Any] = {
             "cwd": cwd,
@@ -321,7 +336,10 @@ def schedule_self_restart(
             popen_kw["start_new_session"] = True
 
         try:
-            subprocess.Popen([py_exe, "-c", helper_code, app_py, cwd], **popen_kw)
+            subprocess.Popen(
+                [py_exe, "-c", helper_code, app_py, cwd, "1" if is_native else "0", bundle_path],
+                **popen_kw,
+            )
         except Exception:
             pass
 

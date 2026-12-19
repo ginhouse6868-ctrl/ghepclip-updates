@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.40"
+APP_VERSION = "9.41"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -2997,7 +2997,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.40</span>
+      <span class="sv-ver" id="appVerBadge">v9.41</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -8914,6 +8914,58 @@ def check_existing_server() -> Optional[int]:
     return None
 
 
+def _has_pywebview() -> bool:
+    try:
+        import webview  # type: ignore  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def _focus_existing_native_window() -> bool:
+    """Bring an already-running native macOS GhepClip window to the front."""
+    if sys.platform != "darwin" or not STATE_FILE.is_file():
+        return False
+    try:
+        info = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        if not info.get("native"):
+            return False
+        pid = int(info.get("pid", 0))
+        if pid <= 0:
+            return False
+        res = subprocess.run(
+            [
+                "/usr/bin/osascript",
+                "-e",
+                f'tell application "System Events" to set frontmost of first process whose unix id is {pid} to true',
+            ],
+            capture_output=True,
+            timeout=2,
+            check=False,
+        )
+        return res.returncode == 0
+    except Exception:
+        return False
+
+
+def _apply_macos_dock_icon() -> None:
+    """Set the custom AppIcon.icns on the macOS Dock icon when running inside a .app bundle."""
+    if sys.platform != "darwin":
+        return
+    try:
+        res_dir = Path(__file__).resolve().parent.parent
+        icns = res_dir / "AppIcon.icns"
+        if not icns.is_file():
+            return
+        from AppKit import NSApplication, NSImage  # type: ignore
+        app = NSApplication.sharedApplication()
+        img = NSImage.alloc().initByReferencingFile_(str(icns))
+        if img is not None:
+            app.setApplicationIconImage_(img)
+    except Exception:
+        pass
+
+
 def open_app_window(url: str) -> None:
     """Open GhepClip in a clean chromeless desktop app window (Chrome/Edge/Brave --app mode), or fallback to default browser."""
     chrome_bins = [
@@ -8975,7 +9027,7 @@ def _ensure_native_arm64_mac() -> None:
             launcher = contents_dir / "MacOS" / "GhepClip"
             if launcher.is_file():
                 ltxt = launcher.read_text(encoding="utf-8")
-                if "hw.optional.arm64" not in ltxt:
+                if "exec /usr/bin/arch" not in ltxt:
                     launcher.write_text(
                         "#!/bin/zsh\n"
                         'RES_APP="$(cd "$(dirname "$0")/../Resources/app" && pwd)"\n'
@@ -8990,12 +9042,10 @@ def _ensure_native_arm64_mac() -> None:
                         '  PYTHON_BIN="$(command -v python3 || echo /usr/bin/python3)"\n'
                         'fi\n'
                         'if [ "$IS_ARM64" = "1" ] && [ -x "/usr/bin/arch" ]; then\n'
-                        '  nohup /usr/bin/arch -arm64 "$PYTHON_BIN" "$RES_APP/app.py" >/tmp/ghepclip.log 2>&1 </dev/null &\n'
+                        '  exec /usr/bin/arch -arm64 "$PYTHON_BIN" "$RES_APP/app.py" >/tmp/ghepclip.log 2>&1\n'
                         'else\n'
-                        '  nohup "$PYTHON_BIN" "$RES_APP/app.py" >/tmp/ghepclip.log 2>&1 </dev/null &\n'
-                        'fi\n'
-                        "disown\n"
-                        "exit 0\n",
+                        '  exec "$PYTHON_BIN" "$RES_APP/app.py" >/tmp/ghepclip.log 2>&1\n'
+                        'fi\n',
                         encoding="utf-8",
                     )
                     os.chmod(launcher, 0o755)
@@ -9016,8 +9066,11 @@ def main() -> int:
         url = f"http://127.0.0.1:{existing_port}"
         print(f"GhepClip đang chạy sẵn tại {url}")
         if not no_open:
-            open_app_window(url)
+            if not _focus_existing_native_window():
+                open_app_window(url)
         return 0
+
+    use_native_ui = (not no_open) and _has_pywebview() and os.environ.get("GHEPCLIP_FORCE_CHROME") != "1"
 
     port = find_free_port(DEFAULT_PORT)
     server = ReuseThreadingHTTPServer(("127.0.0.1", port), GhepClipHandler)
@@ -9027,7 +9080,7 @@ def main() -> int:
 
     try:
         STATE_FILE.write_text(
-            json.dumps({"pid": os.getpid(), "port": actual_port, "sig": _code_signature()}),
+            json.dumps({"pid": os.getpid(), "port": actual_port, "sig": _code_signature(), "native": use_native_ui}),
             encoding="utf-8",
         )
     except OSError:
@@ -9039,8 +9092,8 @@ def main() -> int:
     signal.signal(signal.SIGTERM, _cleanup)
     signal.signal(signal.SIGINT, _cleanup)
 
-    print(f"GhepClip đang chạy tại {url}")
-    if not no_open:
+    print(f"GhepClip đang chạy tại {url}" + (" (Native macOS App)" if use_native_ui else ""))
+    if not no_open and not use_native_ui:
         threading.Timer(0.35, lambda: open_app_window(url)).start()
 
     sleep_stop = threading.Event()
@@ -9084,7 +9137,27 @@ def main() -> int:
     threading.Thread(target=_sleep_guard_loop, name="ghepclip-sleep-guard", daemon=True).start()
 
     try:
-        server.serve_forever()
+        if use_native_ui:
+            os.environ["GHEPCLIP_NATIVE_WINDOW"] = "1"
+            threading.Thread(target=server.serve_forever, name="ghepclip-http", daemon=True).start()
+            import webview  # type: ignore
+
+            storage_dir = str(Path.home() / ".ghepclip_webview_data")
+            os.makedirs(storage_dir, exist_ok=True)
+            win = webview.create_window(
+                "GhepClip Studio — Ghép Clip & AI",
+                url,
+                width=1400,
+                height=880,
+                min_size=(1020, 660),
+                background_color="#0b101b",
+                text_select=True,
+            )
+            win.events.shown += lambda: _apply_macos_dock_icon()
+            webview.start(private_mode=False, storage_path=storage_dir)
+            server.shutdown()
+        else:
+            server.serve_forever()
     finally:
         sleep_stop.set()
         try:

@@ -42,7 +42,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.40"
+APP_VERSION = "9.41"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -1276,7 +1276,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.40</span>
+      <span class="sv-ver" id="appVerBadge">v9.41</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -4732,6 +4732,14 @@ def check_existing_server() -> Optional[int]:
     return None
 
 
+def _has_pywebview() -> bool:
+    try:
+        import webview  # type: ignore  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
 def open_app_window(url: str) -> None:
     """Open GhepClip in a clean chromeless desktop app window (Edge/Chrome --app mode), or fallback to default browser."""
     if IS_WINDOWS:
@@ -4768,6 +4776,8 @@ def main() -> int:
             open_app_window(url)
         return 0
 
+    use_native_ui = (not no_open) and _has_pywebview() and os.environ.get("GHEPCLIP_FORCE_CHROME") != "1"
+
     port = find_free_port(DEFAULT_PORT)
     server = ReuseThreadingHTTPServer(("127.0.0.1", port), GhepClipHandler)
     SERVER_REF.append(server)
@@ -4775,7 +4785,7 @@ def main() -> int:
     url = f"http://127.0.0.1:{actual_port}"
 
     try:
-        STATE_FILE.write_text(json.dumps({"pid": os.getpid(), "port": actual_port}), encoding="utf-8")
+        STATE_FILE.write_text(json.dumps({"pid": os.getpid(), "port": actual_port, "native": use_native_ui}), encoding="utf-8")
     except OSError:
         pass
 
@@ -4785,7 +4795,7 @@ def main() -> int:
     signal.signal(signal.SIGTERM, _cleanup)
     signal.signal(signal.SIGINT, _cleanup)
 
-    if not no_open:
+    if not no_open and not use_native_ui:
         threading.Timer(0.35, lambda: open_app_window(url)).start()
 
     sleep_stop = threading.Event()
@@ -4822,7 +4832,26 @@ def main() -> int:
     threading.Thread(target=_sleep_guard_loop, name="ghepclip-sleep-guard", daemon=True).start()
 
     try:
-        server.serve_forever()
+        if use_native_ui:
+            os.environ["GHEPCLIP_NATIVE_WINDOW"] = "1"
+            threading.Thread(target=server.serve_forever, name="ghepclip-http", daemon=True).start()
+            import webview  # type: ignore
+
+            storage_dir = str(Path.home() / ".ghepclip_webview_data")
+            os.makedirs(storage_dir, exist_ok=True)
+            webview.create_window(
+                "GhepClip Studio — Ghép Clip & AI",
+                url,
+                width=1400,
+                height=880,
+                min_size=(1020, 660),
+                background_color="#0b101b",
+                text_select=True,
+            )
+            webview.start(private_mode=False, storage_path=storage_dir)
+            server.shutdown()
+        else:
+            server.serve_forever()
     finally:
         sleep_stop.set()
         try:
