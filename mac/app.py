@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.44"
+APP_VERSION = "9.45"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -2997,7 +2997,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.44</span>
+      <span class="sv-ver" id="appVerBadge">v9.45</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3178,6 +3178,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <div class="row" style="gap:8px;">
             <label class="check" style="font-size:12px;"><input id="selectAll" type="checkbox" onchange="toggleSelectAll(this.checked)" /> Chọn tất cả</label>
             <span id="scanSummary" class="pill" style="font-size:11px;">Chưa chọn thư mục</span>
+            <button id="clearAllTopBtn" class="small danger hidden" style="padding:3px 10px; font-size:11.5px;" onclick="clearAllMergeWorkspace()" title="Xoá sạch danh sách trên màn hình (video đã ghép &amp; clip gốc vẫn giữ nguyên trên máy)">🗑️ Xoá tất cả</button>
           </div>
           <div class="row" style="gap:7px;">
             <button id="hookBatchBtn" class="small soft-warm hidden" onclick="previewBestHooksInBatch()">🔥 Đẩy cảnh đẹp #1</button>
@@ -5175,7 +5176,50 @@ function toggleSelectAll(checked) {
   renderGroups(lastScanMeta);
 }
 
+function _fmtDurVi(sec) {
+  sec = Math.max(0, Math.round(Number(sec) || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+  if (h > 0) return `${h} giờ ${m} phút`;
+  if (m > 0) return `${m} phút`;
+  return `${sec} giây`;
+}
+const _teleDoneSamples = [];
+function _teleEtaText(s) {
+  const items = s.items || [];
+  const remain = items.filter(it => it.status !== "done" && it.status !== "skipped").length;
+  const nowS = Date.now() / 1000;
+  const doneNow = (Number(s.succeeded) || 0) + (Number(s.skipped) || 0);
+  if (_teleDoneSamples.length && doneNow < _teleDoneSamples[0][1]) _teleDoneSamples.length = 0;
+  const lastS = _teleDoneSamples[_teleDoneSamples.length - 1];
+  if (!lastS || lastS[1] !== doneNow) _teleDoneSamples.push([nowS, doneNow]);
+  while (_teleDoneSamples.length > 40) _teleDoneSamples.shift();
+  let per = 0;
+  if (_teleDoneSamples.length >= 4) {
+    const a = _teleDoneSamples[0], b = _teleDoneSamples[_teleDoneSamples.length - 1];
+    if (b[1] > a[1]) per = (b[0] - a[0]) / (b[1] - a[1]);
+  }
+  if (!per) {
+    const el = items.filter(it => it.status === "done" && Number(it.elapsed_sec) > 0).slice(-12).map(it => Number(it.elapsed_sec));
+    if (el.length) per = el.reduce((x, y) => x + y, 0) / el.length + Math.max(2, Number(s.delay_sec) || 4) + 8;
+  }
+  let txt = `⏱ Đã chạy ${_fmtDurVi(s.elapsed_sec)}`;
+  if (remain > 0) {
+    if (s.paused) txt += ` • Còn ${remain} clip (đang tạm dừng)`;
+    else if (!per) txt += ` • Còn ${remain} clip • đang đo tốc độ để dự kiến giờ xong...`;
+    else {
+      const etaSec = per * remain;
+      const fin = new Date(Date.now() + etaSec * 1000);
+      const hhmm = fin.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+      const dayTag = fin.toDateString() !== new Date().toDateString() ? " ngày mai" : "";
+      txt += ` • Còn ${remain} clip (~${Math.round(per)}s/clip) • 🏁 Dự kiến xong sau ~${_fmtDurVi(etaSec)} (khoảng ${hhmm}${dayTag})`;
+    }
+  }
+  if (!s.paused && s.pause_reason) txt += ` • ${s.pause_reason}`;
+  return txt;
+}
 function updateBatchButton() {
+  const topClr = document.getElementById("clearAllTopBtn");
+  if (topClr) topClr.classList.toggle("hidden", !(typeof scannedGroups !== "undefined" && scannedGroups && scannedGroups.length));
   const btn = document.getElementById("startBatchBtn");
   if (!btn || mergeWasRunning) return;
   const n = selectedIds.size;
@@ -6233,10 +6277,7 @@ function renderCgptSavedPrompts() {
   if (!bar) return;
   const saved = _getSavedCgptPresets();
   const builtins = `
-    <span style="font-size:11px; color:var(--muted); align-self:center;">Mẫu nhanh:</span>
-    <button class="small soft-matcha" style="padding:2px 7px; font-size:11px;" onclick="fillCgptPromptPreset('fashion')">👗 Bộ đồ 9:16</button>
-    <button class="small soft-matcha" style="padding:2px 7px; font-size:11px;" onclick="fillCgptPromptPreset('pants')">👖 Quần 9:16</button>
-    <button class="small soft-warm" style="padding:2px 7px; font-size:11px;" onclick="fillCgptPromptPreset('food')">🍜 Đồ ăn</button>
+    ${saved.length ? '<span style="font-size:11px; color:var(--muted); align-self:center;">⭐ Mẫu đã lưu:</span>' : ''}
   `;
   const customHtml = saved.map((p, i) => `
     <span class="pill" style="display:inline-flex; align-items:center; gap:4px; padding:2px 8px; font-size:11px; cursor:pointer;" onclick="useSavedCgptPreset(${i})" title="Bấm để điền Prompt này">
@@ -7880,7 +7921,7 @@ async function pollTeleStatus() {
       document.getElementById("teleProgTitle").textContent = s.paused
         ? `⏸ Tạm dừng (${s.completed}/${s.total})`
         : `⚡ Đang tạo (${s.completed}/${s.total} • ${s.overall_progress}%)`;
-      document.getElementById("teleProgSub").textContent = `${s.elapsed_sec}s`;
+      document.getElementById("teleProgSub").textContent = _teleEtaText(s);
       if (pb) { pb.classList.remove("hidden"); pb.textContent = s.paused ? "▶ Tiếp tục" : "⏸ Tạm dừng"; }
       if (sb) sb.classList.remove("hidden");
       if (cb) cb.classList.remove("hidden");
@@ -7935,7 +7976,7 @@ async function pollTeleStatus() {
       document.getElementById("teleProgTitle").textContent = s.cancelled
         ? `⏹ Đã dừng (${s.succeeded}/${s.total})`
         : `🔔 Hoàn tất ${s.succeeded}/${s.total}` + (s.failed ? ` (${s.failed} lỗi)` : "");
-      document.getElementById("teleProgSub").textContent = `${s.elapsed_sec}s`;
+      document.getElementById("teleProgSub").textContent = `⏱ Tổng thời gian: ${_fmtDurVi(s.elapsed_sec)}`;
     }
 
     _syncTeleTable(s.items || []);

@@ -1,12 +1,12 @@
 {
-  "version": "9.44",
-  "updated_at": "2026-12-21 15:30:56",
-  "notes": "Tab Tạo Video Grok: khi Bot lag/quá tải (4 clip lỗi liên tiếp) tool TỰ NGHỈ rồi TỰ CHẠY TIẾP (2→3→5→5→10→10→15→15 phút), không cần bấm lại — chạy 500-600 tấm/đêm không lo đứng; clip lỗi tự tạo lại cuối lượt. Chỉ khi Bot im hơn ~1 tiếng mới dừng hẳn + báo động bằng giọng nói.",
+  "version": "9.45",
+  "updated_at": "2026-12-21 16:25:51",
+  "notes": "Tab Tạo Video Grok: thêm dòng ⏱ Đã chạy • Còn X clip • 🏁 Dự kiến xong sau ~... (khoảng HH:MM) tính theo tốc độ thực tế của Bot. Tab Tạo Ảnh AI: bỏ 3 mẫu nhanh Bộ đồ/Quần/Đồ ăn (chỉ còn mẫu tự lưu). Tab Ghép Clip: thêm nút 🗑️ Xoá tất cả luôn hiện trên thanh trên cùng cạnh Chọn tất cả.",
   "files": [
     {
       "name": "app.py",
-      "size": 331344,
-      "sha256": "cd65b84e86ff14ee5878dd73986f886804002425c5269da0ca369f43ed5b9f1e"
+      "size": 333556,
+      "sha256": "6fa6c02ac3db01843d383137e7e4860049c56b53782fa3dd2d8b7c1eb58c4e9d"
     },
     {
       "name": "merger.py",
@@ -25,8 +25,8 @@
     },
     {
       "name": "tele_pw_engine.py",
-      "size": 171344,
-      "sha256": "c4ab2b8a6732b3254a6b81383116dc9d6f10b5c1bf0fbc842b3dfd00afe0e43b"
+      "size": 171513,
+      "sha256": "dfb118dbae280b40300c904be0f5c17501abdd0cceb7906d6c1fd1501d19d6df"
     },
     {
       "name": "updater.py",

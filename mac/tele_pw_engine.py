@@ -1575,6 +1575,8 @@ class TelegramPlaywrightQueue:
         completed = succeeded + skipped + failed
         pct = round((completed / total) * 100.0, 1) if total else 0.0
         elapsed = 0.0
+        if self._running and not self._started_at:
+            self._started_at = time.time()  # v9.45: resumed/restored queue had no start time -> ETA/elapsed showed 0
         if self._started_at:
             end_t = self._finished_at if (self._done and self._finished_at) else time.time()
             elapsed = round(max(0.0, end_t - self._started_at), 1)
