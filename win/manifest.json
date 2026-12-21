@@ -1,12 +1,12 @@
 {
-  "version": "9.42",
-  "updated_at": "2026-12-21 11:24:35",
-  "notes": "Thay toàn bộ 5 cặp Prompt mới cho gói 📦 Đồ bộ 2 clip (5 cặp • 1 lần up) theo lời thoại mới; tự gọn phần khoá trang phục ở clip 2 để không bị cắt mất câu khẩu hình/giọng miền Nam (giới hạn 1024 ký tự của Telegram).",
+  "version": "9.43",
+  "updated_at": "2026-12-21 11:41:08",
+  "notes": "Thay toàn bộ 5 cặp Prompt mới cho gói 📦 Đồ ngủ 2 clip (5 cặp • 1 lần up) theo lời thoại mới; tự gọn phần khoá trang phục ở clip dài để không bị cắt mất câu khẩu hình/giọng miền Nam (giới hạn 1024 ký tự của Telegram).",
   "files": [
     {
       "name": "app.py",
-      "size": 330229,
-      "sha256": "795ee4263fc190ae84160f23ce90d7e3805dd45e662cbb64b6124399d648bf1e"
+      "size": 331344,
+      "sha256": "1918f317c7e928de98a40e0d410b4a1fbb1190dacc3449e85bcd217e1c6c0e3d"
     },
     {
       "name": "merger.py",
