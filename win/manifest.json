@@ -1,12 +1,12 @@
 {
-  "version": "9.46",
-  "updated_at": "2026-12-21 18:35:07",
-  "notes": "Tab Tạo Video Grok: bỏ Bot 2/Bot 3 NS BOT; thêm 🤖 Bot 2 tự thêm — dán @username (hoặc link t.me) của Bot Telegram khác có nút giống Bot 1 là chạy y chang Bot 1 (tự mở đúng khung chat, nhớ riêng từng Bot, không lẫn lộn).",
+  "version": "9.47",
+  "updated_at": "2026-12-21 19:37:30",
+  "notes": "Tab Tạo Video Grok: Bot 1 • Tài khoản 1 và Bot 2 • Tài khoản 2 — mỗi tài khoản Telegram có Chrome & đăng nhập RIÊNG, nhớ vĩnh viễn, không đè nhau. Đổi tài khoản chỉ cần chọn trong danh sách (tự mở đúng Chrome). Bot 2 để trống ô @username = cùng bot với Bot 1.",
   "files": [
     {
       "name": "app.py",
-      "size": 336086,
-      "sha256": "3526fa7ed442062cb24d9ffff953864872e95e55cfe183f2645d49a5717ed332"
+      "size": 336096,
+      "sha256": "10753f4c9a2f07c675c399f86b675fb80da504ed782432a378ab230cefd3fb71"
     },
     {
       "name": "merger.py",
@@ -25,8 +25,8 @@
     },
     {
       "name": "tele_pw_engine.py",
-      "size": 175484,
-      "sha256": "75c2b7d8a79326709ec04cc78dfd6d70f9f384f91d72aa19262c5096439cbba9"
+      "size": 177228,
+      "sha256": "4ee54e896cd135988933b648c016f2ee8fce7dd949a771264001a4faa2c8eb5a"
     },
     {
       "name": "updater.py",

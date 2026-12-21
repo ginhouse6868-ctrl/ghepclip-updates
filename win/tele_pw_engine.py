@@ -309,14 +309,14 @@ def find_confirm_create_button(button_texts: Sequence[str], quality: str = "1080
 # --- NS BOT (|2| BOT Tạo Ảnh & Video — GROK + OMNI 1.2 / VEO 3) button matchers ---
 BOT_PROFILES = {
     "grok_studio": {
-        "label": "Bot 1: Grok Unlimited Studio 2",
+        "label": "Bot 1 • Tài khoản 1",
         "chat_keywords": ("grok unlimited studio",),
         "default_hash": "#9288807864",
     },
     # v9.46: Bot 2 = any other Telegram bot that works EXACTLY like Bot 1 (same buttons/flow),
     # configured by the user via its @username (chat keywords are resolved dynamically).
     "grok_custom": {
-        "label": "Bot 2 (tự thêm)",
+        "label": "Bot 2 • Tài khoản 2",
         "chat_keywords": (),
         "default_hash": "",
     },
@@ -884,7 +884,9 @@ class TelegramPlaywrightQueue:
     ) -> None:
         self._lock = threading.Lock()
         self._notify_fn = notify_fn
-        self._profile_dir = Path(profile_dir or DEFAULT_PROFILE_DIR)
+        self._base_profile_dir = Path(profile_dir or DEFAULT_PROFILE_DIR)
+        self._profile_dir = self._base_profile_dir
+        self._launched_profile_dir: Optional[Path] = None
         self._meta_file = Path(meta_file or DEFAULT_META_FILE)
         self._queue_file = DEFAULT_QUEUE_FILE if meta_file is None else (Path(meta_file).parent / ".ghepclip_tele_pw_queue.json")
 
@@ -916,6 +918,7 @@ class TelegramPlaywrightQueue:
         # Queue state (auto-restore unfinished/recent queue from disk just like ToolGrokTele_Mac!)
         self._reset_queue_state()
         self._load_queue_state()
+        self._apply_profile_dir()
 
         # Dedicated Playwright thread (started lazily on first browser/batch command)
         self._thread: Optional[threading.Thread] = None
@@ -1117,15 +1120,40 @@ class TelegramPlaywrightQueue:
             if user != self._custom_bot_username:
                 self._custom_bot_username = user
                 self._custom_bot_title = ""
+            relaunch = False
             if not self._running:
                 self._selected_profile = bp
                 self._bot_profile = bp
+                changed = self._apply_profile_dir()
+                relaunch = changed and self._browser_open
             self._save_meta()
-            return self._snapshot_locked()
+            want_headless = self._headless_pref
+            snap = self._snapshot_locked()
+        if relaunch:
+            self._log(f"↻ Đổi sang {self._bot_label()} → mở Chrome Telegram của tài khoản này...")
+            self.open_browser(headless=want_headless, force_relaunch=True)
+        return snap
+
+    def _profile_dir_for(self, bot_profile: str) -> Path:
+        """v9.46b: each Bot/Telegram account keeps its OWN Chrome profile -> separate login remembered forever."""
+        if bot_profile == "grok_custom":
+            return self._base_profile_dir.parent / f"{self._base_profile_dir.name}_tk2"
+        return self._base_profile_dir
+
+    def _apply_profile_dir(self) -> bool:
+        """Point self._profile_dir at the active Bot's profile. Returns True if it changed."""
+        want = self._profile_dir_for(self._bot_profile)
+        if want != self._profile_dir:
+            self._profile_dir = want
+            return True
+        return False
+
+    def _profile_mismatch(self) -> bool:
+        return self._launched_profile_dir is not None and self._launched_profile_dir != self._profile_dir
 
     def _bot_label(self) -> str:
         if self._bot_profile == "grok_custom":
-            return f"Bot 2: @{self._custom_bot_username}" if self._custom_bot_username else "Bot 2"
+            return f"Bot 2 • Tài khoản 2 (@{self._custom_bot_username})" if self._custom_bot_username else "Bot 2 • Tài khoản 2"
         return BOT_PROFILES.get(self._bot_profile, {}).get("label", "Bot Telegram")
 
     def close_browser(self) -> Dict[str, Any]:
@@ -1162,8 +1190,6 @@ class TelegramPlaywrightQueue:
         req_bp = str(bot_profile or "grok_studio").strip().lower()
         req_bp = req_bp if req_bp in BOT_PROFILES else "grok_studio"
         req_user = parse_bot_username(custom_bot_username) or self._custom_bot_username
-        if req_bp == "grok_custom" and not req_user:
-            raise ValueError("Chưa nhập @username của Bot 2 — dán @TenBot_bot (hoặc link t.me/TenBot_bot) vào ô cạnh mục chọn Bot rồi bấm chạy lại.")
         clean_prompt = (prompt or "").strip()
         if not images:
             raise ValueError("Hãy chọn ít nhất 1 ảnh sản phẩm.")
@@ -1189,6 +1215,7 @@ class TelegramPlaywrightQueue:
             self._quality = str(quality or "1080p").strip() or "1080p"
             self._bot_profile = req_bp
             self._selected_profile = req_bp
+            self._apply_profile_dir()
             if req_user and req_user != self._custom_bot_username:
                 self._custom_bot_username = req_user
                 self._custom_bot_title = ""
@@ -1697,6 +1724,8 @@ class TelegramPlaywrightQueue:
     def _remember_chat_from_state(self, st: Dict[str, Any]) -> None:
         url = str(st.get("url") or "").strip()
         title = str(st.get("peerTitle") or "").strip()
+        if self._bot_profile == "grok_custom" and not self._custom_bot_username:
+            return  # Bot 2 = same bot on another account -> keep Bot 1's memory untouched
         if self._bot_profile == "grok_custom":
             # Bot 2: remember its display title once we're on its chat (used for fast chat matching later)
             u = self._custom_bot_username.lower()
@@ -1821,6 +1850,7 @@ class TelegramPlaywrightQueue:
             return False
 
         self._headless_mode = bool(headless)
+        self._launched_profile_dir = self._profile_dir
         self._page = self._context.pages[0] if self._context.pages else self._context.new_page()
         with self._lock:
             self._browser_open = True
@@ -1830,6 +1860,7 @@ class TelegramPlaywrightQueue:
     def _resolve_target_url(self) -> str:
         if self._bot_profile == "grok_custom" and self._custom_bot_username:
             return f"{TELEGRAM_WEB_K_URL}#@{self._custom_bot_username}"
+        # (Bot 2 without its own @username = same Grok bot as Bot 1, just another Telegram account)
         c = str(self._last_chat_url or "").strip()
         if c.lower().startswith("https://web.telegram.org/k/") and "#" in c:
             return c
@@ -1952,7 +1983,7 @@ class TelegramPlaywrightQueue:
     def _ensure_browser(self, headless: bool = False, force_relaunch: bool = False) -> bool:
         if self._is_page_alive():
             self._poll_browser_state()
-            if not force_relaunch and self._headless_mode == bool(headless):
+            if not force_relaunch and self._headless_mode == bool(headless) and not self._profile_mismatch():
                 if not self._headless_mode:
                     try:
                         self._page.bring_to_front()
@@ -2977,7 +3008,10 @@ class TelegramPlaywrightQueue:
         spec = BOT_PROFILES.get(self._bot_profile, BOT_PROFILES["grok_studio"])
         kws = tuple(spec["chat_keywords"])
         if self._bot_profile == "grok_custom":
-            kws = tuple(k for k in (self._custom_bot_title.strip().lower(),) if k)
+            if self._custom_bot_username:
+                kws = tuple(k for k in (self._custom_bot_title.strip().lower(),) if k)
+            else:
+                kws = tuple(BOT_PROFILES["grok_studio"]["chat_keywords"])
         st = self._poll_browser_state()
         cur_title = str(st.get("peerTitle") or "").lower()
         cur_url = str(st.get("url") or "").lower()
@@ -3353,7 +3387,7 @@ class TelegramPlaywrightQueue:
             # Ensure browser is open & matches user's Hidden/Visible preference (just like ToolGrokTele_Mac!)
             with self._lock:
                 want_headless = self._headless_pref
-            need_mode_switch = self._is_page_alive() and (self._headless_mode != want_headless)
+            need_mode_switch = self._is_page_alive() and ((self._headless_mode != want_headless) or self._profile_mismatch())
             if not self._is_page_alive() or need_mode_switch:
                 ok = self._ensure_browser(headless=want_headless, force_relaunch=need_mode_switch)
                 if not ok:

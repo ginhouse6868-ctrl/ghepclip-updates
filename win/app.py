@@ -42,7 +42,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.46"
+APP_VERSION = "9.47"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -1276,7 +1276,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.46</span>
+      <span class="sv-ver" id="appVerBadge">v9.47</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -1624,8 +1624,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
             </details>
           </div>
           <div class="sv-studio-controls">
-            <select id="teleBotProfile" title="Chọn con Bot Telegram muốn chạy" onchange="onChangeTeleBotProfile()" style="max-width:215px; font-weight:700; color:var(--accent);"><option value="grok_studio" selected>🤖 Bot 1: Grok Unlimited Studio 2</option><option value="grok_custom">🤖 Bot 2: (bấm để thêm bot mới)</option></select>
-            <input id="teleCustomBot" class="hidden" type="text" placeholder="@username Bot 2 (vd: @TenBot_bot)" title="Dán @username hoặc link t.me của Bot Telegram thứ 2 (Bot phải có nút giống Bot 1)" onchange="onChangeTeleCustomBot()" style="width:175px; font-size:11.5px; padding:4px 8px;" />
+            <select id="teleBotProfile" title="Chọn con Bot Telegram muốn chạy" onchange="onChangeTeleBotProfile()" style="max-width:215px; font-weight:700; color:var(--accent);"><option value="grok_studio" selected>🤖 Bot 1 • Tài khoản 1</option><option value="grok_custom">🤖 Bot 2 • Tài khoản 2</option></select>
+            <input id="teleCustomBot" class="hidden" type="text" placeholder="Để trống = cùng bot Bot 1 (hoặc @bot khác)" title="Tài khoản 2 có Chrome &amp; đăng nhập riêng. Để trống nếu dùng cùng bot với Bot 1; chỉ dán @username nếu Tài khoản 2 xài con bot khác (nút giống Bot 1)" onchange="onChangeTeleCustomBot()" style="width:175px; font-size:11.5px; padding:4px 8px;" />
             <select id="teleAspectRatio" onchange="onChangeTeleVideoOpts()" title="Tuỳ chỉnh tỷ lệ khung hình" style="width:74px;"><option value="9:16" selected>9:16</option><option value="16:9">16:9</option><option value="1:1">1:1</option></select>
             <select id="teleDuration" onchange="onChangeTeleVideoOpts()" title="Tuỳ chỉnh số giây mỗi clip (mặc định 15s)" style="width:72px; font-weight:700; color:#fcd34d;"><option value="3s">3s</option><option value="5s">5s</option><option value="6s">6s</option><option value="7s">7s</option><option value="8s">8s</option><option value="10s">10s</option><option value="12s">12s</option><option value="15s" selected>15s</option></select>
             <select id="teleQuality" onchange="onChangeTeleVideoOpts()" title="Tuỳ chỉnh chất lượng video (720p nhanh & nhẹ • 1080p nét cao)" style="width:84px; font-weight:700; color:#6ee7b7;"><option value="720p" selected>720p</option><option value="1080p">1080p</option></select>
@@ -3680,9 +3680,8 @@ function _syncCustomBotUi(bp, skipFocus) {
   }
   if (bpEl) {
     const op = Array.from(bpEl.options).find(o => o.value === "grok_custom");
-    if (op) op.textContent = u ? `🤖 Bot 2: @${u}` : "🤖 Bot 2: (bấm để thêm bot mới)";
+    if (op) op.textContent = u ? `🤖 Bot 2 • Tài khoản 2 (@${u})` : "🤖 Bot 2 • Tài khoản 2";
   }
-  if (bp === "grok_custom" && !u && el && !skipFocus) setTimeout(() => el.focus(), 60);
   try { api("/api/tele_web/set_bot", { bot_profile: bp, custom_bot_username: u }).catch(() => {}); } catch (e) {}
 }
 function onChangeTeleCustomBot() {
