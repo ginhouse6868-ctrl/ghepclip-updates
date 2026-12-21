@@ -32,6 +32,8 @@ if _VENDOR_DIR.is_dir() and str(_VENDOR_DIR) not in sys.path:
 
 TELEGRAM_WEB_K_URL = "https://web.telegram.org/k/"
 MAX_CAPTION_CHARS = 1020
+# v9.44: progressive auto cool-down (seconds) when Bot lags -> 4 consecutive failed clips
+AUTO_COOLDOWN_SCHEDULE = [120, 180, 300, 300, 600, 600, 900, 900]
 DEFAULT_PROFILE_DIR = Path.home() / ".ghepclip_tele_pw_profile"
 DEFAULT_META_FILE = Path.home() / ".ghepclip_tele_pw_meta.json"
 DEFAULT_QUEUE_FILE = Path.home() / ".ghepclip_tele_pw_queue.json"
@@ -965,6 +967,7 @@ class TelegramPlaywrightQueue:
         self._started_at = 0.0
         self._finished_at = 0.0
         self._consecutive_fails = 0
+        self._cooldown_rounds = 0
         self._items: List[TelePwItem] = []
         self._logs: List[str] = []
 
@@ -3396,6 +3399,7 @@ class TelegramPlaywrightQueue:
                                 self._save_queue_state_locked()
                             self._log(f"✓ Đã lưu {saved.name} ({size_mb} MB) — tải lại video có sẵn, không tốn lượt Grok!")
                             self._consecutive_fails = 0
+                            self._cooldown_rounds = 0
                             clip_succeeded = True
                             break
                         except Exception as exc_p:
@@ -3525,6 +3529,7 @@ class TelegramPlaywrightQueue:
                             self._save_queue_state_locked()
                         self._log(f"✓ Đã lưu {saved.name} ({size_mb} MB • {elapsed}s)")
                         self._consecutive_fails = 0
+                        self._cooldown_rounds = 0
                         clips_since_reload += 1
                         clips_since_hard_restart += 1
                         clip_succeeded = True
@@ -3616,7 +3621,52 @@ class TelegramPlaywrightQueue:
                                 except Exception:
                                     pass
                             elif self._consecutive_fails >= 4:
-                                self.pause("Tự tạm dừng sau 4 clip lỗi liên tiếp để tránh spam Bot.")
+                                # v9.44: Bot lag/overloaded -> auto cool-down then resume by itself (no manual click needed overnight)
+                                if self._cooldown_rounds >= len(AUTO_COOLDOWN_SCHEDULE):
+                                    self.pause(
+                                        f"Bot không phản hồi sau {len(AUTO_COOLDOWN_SCHEDULE)} lần tự nghỉ "
+                                        f"(~{sum(AUTO_COOLDOWN_SCHEDULE) // 60} phút) — có thể Bot hết lượt/die. Kiểm tra Bot rồi bấm Tiếp tục."
+                                    )
+                                    continue
+                                wait_s = AUTO_COOLDOWN_SCHEDULE[self._cooldown_rounds]
+                                self._cooldown_rounds += 1
+                                self._log(
+                                    f"😴 Bot đang lag/quá tải (4 clip lỗi liên tiếp) → tự nghỉ {wait_s // 60} phút rồi tự chạy tiếp "
+                                    f"(lần nghỉ {self._cooldown_rounds}/{len(AUTO_COOLDOWN_SCHEDULE)}; các clip lỗi sẽ tự tạo lại cuối lượt)..."
+                                )
+                                cd_end = time.time() + wait_s
+                                last_note = 0.0
+                                while time.time() < cd_end:
+                                    if self._stop_flag or self._shutdown_flag or self._paused:
+                                        break
+                                    if self._skip_flag:
+                                        self._skip_flag = False
+                                        self._log("⏭ Bỏ qua thời gian nghỉ — chạy tiếp ngay!")
+                                        break
+                                    remain = int(cd_end - time.time())
+                                    if time.time() - last_note >= 30:
+                                        last_note = time.time()
+                                        with self._lock:
+                                            self._pause_reason = f"😴 Tự nghỉ chờ Bot hết lag — còn {remain // 60}:{remain % 60:02d} rồi tự chạy tiếp"
+                                    time.sleep(0.5)
+                                with self._lock:
+                                    if not self._paused:
+                                        self._pause_reason = ""
+                                if self._stop_flag or self._shutdown_flag or self._paused:
+                                    continue
+                                self._log("▶ Hết thời gian nghỉ → tải lại Telegram Web K và tự chạy tiếp...")
+                                try:
+                                    if not self._is_page_alive():
+                                        self._recover_dead_browser_if_needed()
+                                    else:
+                                        self._page.goto(self._resolve_target_url(), wait_until="domcontentloaded", timeout=35000)
+                                        self._wait_chat_fully_ready(timeout=28.0, settle_sec=1.8)
+                                        self._ensure_correct_bot_chat()
+                                    self._send_chat_text("/cancel")
+                                    self._sleep_cancelable(3.5)
+                                except Exception:
+                                    pass
+                                self._consecutive_fails = 0
                                 continue
 
                 # Short calm pause before next clip

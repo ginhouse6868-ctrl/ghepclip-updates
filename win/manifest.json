@@ -1,12 +1,12 @@
 {
-  "version": "9.43",
-  "updated_at": "2026-12-21 11:41:08",
-  "notes": "Thay toàn bộ 5 cặp Prompt mới cho gói 📦 Đồ ngủ 2 clip (5 cặp • 1 lần up) theo lời thoại mới; tự gọn phần khoá trang phục ở clip dài để không bị cắt mất câu khẩu hình/giọng miền Nam (giới hạn 1024 ký tự của Telegram).",
+  "version": "9.44",
+  "updated_at": "2026-12-21 15:30:56",
+  "notes": "Tab Tạo Video Grok: khi Bot lag/quá tải (4 clip lỗi liên tiếp) tool TỰ NGHỈ rồi TỰ CHẠY TIẾP (2→3→5→5→10→10→15→15 phút), không cần bấm lại — chạy 500-600 tấm/đêm không lo đứng; clip lỗi tự tạo lại cuối lượt. Chỉ khi Bot im hơn ~1 tiếng mới dừng hẳn + báo động bằng giọng nói.",
   "files": [
     {
       "name": "app.py",
       "size": 331344,
-      "sha256": "1918f317c7e928de98a40e0d410b4a1fbb1190dacc3449e85bcd217e1c6c0e3d"
+      "sha256": "cd65b84e86ff14ee5878dd73986f886804002425c5269da0ca369f43ed5b9f1e"
     },
     {
       "name": "merger.py",
@@ -25,8 +25,8 @@
     },
     {
       "name": "tele_pw_engine.py",
-      "size": 167662,
-      "sha256": "f7f9d3e4467ba61e937e4086ae284e595758852eb52b2e25e62badda9aa1b90a"
+      "size": 171344,
+      "sha256": "c4ab2b8a6732b3254a6b81383116dc9d6f10b5c1bf0fbc842b3dfd00afe0e43b"
     },
     {
       "name": "updater.py",
