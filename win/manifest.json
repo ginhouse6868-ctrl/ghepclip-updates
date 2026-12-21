@@ -1,12 +1,12 @@
 {
-  "version": "9.45",
-  "updated_at": "2026-12-21 16:25:51",
-  "notes": "Tab Tạo Video Grok: thêm dòng ⏱ Đã chạy • Còn X clip • 🏁 Dự kiến xong sau ~... (khoảng HH:MM) tính theo tốc độ thực tế của Bot. Tab Tạo Ảnh AI: bỏ 3 mẫu nhanh Bộ đồ/Quần/Đồ ăn (chỉ còn mẫu tự lưu). Tab Ghép Clip: thêm nút 🗑️ Xoá tất cả luôn hiện trên thanh trên cùng cạnh Chọn tất cả.",
+  "version": "9.46",
+  "updated_at": "2026-12-21 18:35:07",
+  "notes": "Tab Tạo Video Grok: bỏ Bot 2/Bot 3 NS BOT; thêm 🤖 Bot 2 tự thêm — dán @username (hoặc link t.me) của Bot Telegram khác có nút giống Bot 1 là chạy y chang Bot 1 (tự mở đúng khung chat, nhớ riêng từng Bot, không lẫn lộn).",
   "files": [
     {
       "name": "app.py",
-      "size": 333556,
-      "sha256": "6fa6c02ac3db01843d383137e7e4860049c56b53782fa3dd2d8b7c1eb58c4e9d"
+      "size": 336086,
+      "sha256": "3526fa7ed442062cb24d9ffff953864872e95e55cfe183f2645d49a5717ed332"
     },
     {
       "name": "merger.py",
@@ -25,8 +25,8 @@
     },
     {
       "name": "tele_pw_engine.py",
-      "size": 171513,
-      "sha256": "dfb118dbae280b40300c904be0f5c17501abdd0cceb7906d6c1fd1501d19d6df"
+      "size": 175484,
+      "sha256": "75c2b7d8a79326709ec04cc78dfd6d70f9f384f91d72aa19262c5096439cbba9"
     },
     {
       "name": "updater.py",

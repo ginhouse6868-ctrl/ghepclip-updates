@@ -42,7 +42,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.45"
+APP_VERSION = "9.46"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -1276,7 +1276,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.45</span>
+      <span class="sv-ver" id="appVerBadge">v9.46</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -1624,7 +1624,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
             </details>
           </div>
           <div class="sv-studio-controls">
-            <select id="teleBotProfile" title="Chọn con Bot Telegram muốn chạy" onchange="onChangeTeleBotProfile()" style="max-width:215px; font-weight:700; color:var(--accent);"><option value="grok_studio" selected>🤖 Bot 1: Grok Unlimited Studio 2</option><option value="nsbot_grok">🤖 Bot 2: NS BOT — GROK</option><option value="nsbot_omni">✨ Bot 3: NS BOT — OMNI 1.2 / VEO 3</option></select>
+            <select id="teleBotProfile" title="Chọn con Bot Telegram muốn chạy" onchange="onChangeTeleBotProfile()" style="max-width:215px; font-weight:700; color:var(--accent);"><option value="grok_studio" selected>🤖 Bot 1: Grok Unlimited Studio 2</option><option value="grok_custom">🤖 Bot 2: (bấm để thêm bot mới)</option></select>
+            <input id="teleCustomBot" class="hidden" type="text" placeholder="@username Bot 2 (vd: @TenBot_bot)" title="Dán @username hoặc link t.me của Bot Telegram thứ 2 (Bot phải có nút giống Bot 1)" onchange="onChangeTeleCustomBot()" style="width:175px; font-size:11.5px; padding:4px 8px;" />
             <select id="teleAspectRatio" onchange="onChangeTeleVideoOpts()" title="Tuỳ chỉnh tỷ lệ khung hình" style="width:74px;"><option value="9:16" selected>9:16</option><option value="16:9">16:9</option><option value="1:1">1:1</option></select>
             <select id="teleDuration" onchange="onChangeTeleVideoOpts()" title="Tuỳ chỉnh số giây mỗi clip (mặc định 15s)" style="width:72px; font-weight:700; color:#fcd34d;"><option value="3s">3s</option><option value="5s">5s</option><option value="6s">6s</option><option value="7s">7s</option><option value="8s">8s</option><option value="10s">10s</option><option value="12s">12s</option><option value="15s" selected>15s</option></select>
             <select id="teleQuality" onchange="onChangeTeleVideoOpts()" title="Tuỳ chỉnh chất lượng video (720p nhanh & nhẹ • 1080p nét cao)" style="width:84px; font-weight:700; color:#6ee7b7;"><option value="720p" selected>720p</option><option value="1080p">1080p</option></select>
@@ -3654,6 +3655,46 @@ const TELE_BOT_SPECS = {
   nsbot_grok: { ratios: [["9:16","9:16"],["16:9","16:9"]], durations: [["6s","6s"],["10s","10s"],["15s","15s"],["30s","30s"],["45s","45s"],["60s","60s"]], qualities: [["720p","720p"],["1080p","1080p HD"],["2K","2K"]], defDur: "15s", defQual: "720p" },
   nsbot_omni: { ratios: [["9:16","9:16"],["16:9","16:9"]], durations: [["10s","10s"],["15s","15s"],["30s","30s"]], qualities: [["720p","720p"],["1080p","1080p HD"],["2K","2K"]], defDur: "15s", defQual: "720p" },
 };
+TELE_BOT_SPECS.grok_custom = TELE_BOT_SPECS.grok_studio;
+delete TELE_BOT_SPECS.nsbot_grok;
+delete TELE_BOT_SPECS.nsbot_omni;
+function _parseBotUsername(v) {
+  const s = String(v || "").trim().replace(/\/+$/, "");
+  const m = s.match(/([A-Za-z][A-Za-z0-9_]{3,})$/);
+  return m ? m[1] : "";
+}
+function _getCustomBotUsername() {
+  const el = document.getElementById("teleCustomBot");
+  let v = el ? _parseBotUsername(el.value) : "";
+  if (!v) { try { v = _parseBotUsername(localStorage.getItem("ghepclip_tele_custom_bot") || ""); } catch (e) {} }
+  return v;
+}
+function _syncCustomBotUi(bp, skipFocus) {
+  const el = document.getElementById("teleCustomBot");
+  const bpEl = document.getElementById("teleBotProfile");
+  let u = "";
+  try { u = _parseBotUsername(localStorage.getItem("ghepclip_tele_custom_bot") || ""); } catch (e) {}
+  if (el) {
+    if (!el.value && u) el.value = "@" + u;
+    el.classList.toggle("hidden", bp !== "grok_custom");
+  }
+  if (bpEl) {
+    const op = Array.from(bpEl.options).find(o => o.value === "grok_custom");
+    if (op) op.textContent = u ? `🤖 Bot 2: @${u}` : "🤖 Bot 2: (bấm để thêm bot mới)";
+  }
+  if (bp === "grok_custom" && !u && el && !skipFocus) setTimeout(() => el.focus(), 60);
+  try { api("/api/tele_web/set_bot", { bot_profile: bp, custom_bot_username: u }).catch(() => {}); } catch (e) {}
+}
+function onChangeTeleCustomBot() {
+  const el = document.getElementById("teleCustomBot");
+  const raw = el ? el.value.trim() : "";
+  const u = _parseBotUsername(raw);
+  if (raw && !u) { alert("Username Bot không hợp lệ — dán dạng @TenBot_bot hoặc link https://t.me/TenBot_bot"); return; }
+  try { localStorage.setItem("ghepclip_tele_custom_bot", u); } catch (e) {}
+  if (el) el.value = u ? "@" + u : "";
+  const bpEl = document.getElementById("teleBotProfile");
+  _syncCustomBotUi(bpEl ? bpEl.value : "grok_custom", true);
+}
 function onChangeTeleBotProfile(skipSave = false) {
   const bpEl = document.getElementById("teleBotProfile"), arEl = document.getElementById("teleAspectRatio"), durEl = document.getElementById("teleDuration"), qEl = document.getElementById("teleQuality");
   if (!bpEl) return;
@@ -3662,6 +3703,7 @@ function onChangeTeleBotProfile(skipSave = false) {
   const spec = TELE_BOT_SPECS[bp];
   const fillSel = (el, pairs, defVal) => { if (!el) return; const prev = el.value; el.innerHTML = pairs.map(([v, l]) => `<option value="${v}">${l}</option>`).join(""); el.value = pairs.some(([v]) => v === prev) ? prev : defVal; };
   fillSel(arEl, spec.ratios, "9:16"); fillSel(durEl, spec.durations, spec.defDur); fillSel(qEl, spec.qualities, spec.defQual);
+  _syncCustomBotUi(bp, skipSave);
 }
 function onChangeTeleVideoOpts(skipServerSync = false) {
   const arEl = document.getElementById("teleAspectRatio"), durEl = document.getElementById("teleDuration"), qEl = document.getElementById("teleQuality");
@@ -3927,7 +3969,7 @@ async function startTeleBatch() {
     const bpEl = document.getElementById("teleBotProfile");
     const draftRows = _buildTeleDraftRows();
     const expandedImages = draftRows.map(r => ({ path: r.img.path, name: r.img.name, prompt: (r.prompt || "").trim() || promptText, batch_no: r.batch_no || 0 }));
-    await api("/api/tele_web/start", { images: expandedImages, prompt: promptText, output_dir: outDir, delay_sec: Number(document.getElementById("teleDelaySec").value || 4), timeout_sec: Number(document.getElementById("teleTimeoutSec").value || 300), skip_existing: false, auto_retry_end: ar ? Boolean(ar.checked) : true, aspect_ratio: arEl ? arEl.value : "9:16", duration: durEl ? durEl.value : "15s", quality: qualEl ? qualEl.value : "720p", bot_profile: bpEl ? bpEl.value : "grok_studio", headless: hideEl ? Boolean(hideEl.checked) : false });
+    await api("/api/tele_web/start", { images: expandedImages, prompt: promptText, output_dir: outDir, delay_sec: Number(document.getElementById("teleDelaySec").value || 4), timeout_sec: Number(document.getElementById("teleTimeoutSec").value || 300), skip_existing: false, auto_retry_end: ar ? Boolean(ar.checked) : true, aspect_ratio: arEl ? arEl.value : "9:16", duration: durEl ? durEl.value : "15s", quality: qualEl ? qualEl.value : "720p", bot_profile: bpEl ? bpEl.value : "grok_studio", custom_bot_username: _getCustomBotUsername(), headless: hideEl ? Boolean(hideEl.checked) : false });
     startTeleStatusPolling();
   } catch (e) { alert(e.message); }
 }
@@ -4590,8 +4632,12 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                 self._send_json(TELE_PW.open_browser(headless=bool(body.get("headless", False)), force_relaunch=bool(body.get("force_relaunch", False))))
                 return
 
+            if parsed.path == "/api/tele_web/set_bot":
+                self._send_json(TELE_PW.set_bot(bot_profile=str(body.get("bot_profile") or "grok_studio"), custom_bot_username=str(body.get("custom_bot_username") or "")))
+                return
+
             if parsed.path == "/api/tele_web/start":
-                self._send_json(TELE_PW.start(images=list(body.get("images") or []), prompt=str(body.get("prompt") or ""), output_dir=str(body.get("output_dir") or ""), delay_sec=int(body.get("delay_sec", 4)), timeout_sec=int(body.get("timeout_sec", 300)), skip_existing=bool(body.get("skip_existing", False)), auto_retry_end=bool(body.get("auto_retry_end", True)), aspect_ratio=str(body.get("aspect_ratio") or "9:16"), duration=str(body.get("duration") or "10s"), quality=str(body.get("quality") or "1080p"), bot_profile=str(body.get("bot_profile") or "grok_studio"), headless=bool(body.get("headless", False))))
+                self._send_json(TELE_PW.start(images=list(body.get("images") or []), prompt=str(body.get("prompt") or ""), output_dir=str(body.get("output_dir") or ""), delay_sec=int(body.get("delay_sec", 4)), timeout_sec=int(body.get("timeout_sec", 300)), skip_existing=bool(body.get("skip_existing", False)), auto_retry_end=bool(body.get("auto_retry_end", True)), aspect_ratio=str(body.get("aspect_ratio") or "9:16"), duration=str(body.get("duration") or "10s"), quality=str(body.get("quality") or "1080p"), bot_profile=str(body.get("bot_profile") or "grok_studio"), custom_bot_username=str(body.get("custom_bot_username") or ""), headless=bool(body.get("headless", False))))
                 return
 
             if parsed.path == "/api/tele_web/heartbeat":

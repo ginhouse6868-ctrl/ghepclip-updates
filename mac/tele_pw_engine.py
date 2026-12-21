@@ -313,17 +313,21 @@ BOT_PROFILES = {
         "chat_keywords": ("grok unlimited studio",),
         "default_hash": "#9288807864",
     },
-    "nsbot_grok": {
-        "label": "Bot 2: NS BOT — GROK",
-        "chat_keywords": ("bot tạo ảnh & video", "|2| bot", "ns bot"),
-        "default_hash": "",
-    },
-    "nsbot_omni": {
-        "label": "Bot 3: NS BOT — OMNI 1.2 / VEO 3",
-        "chat_keywords": ("bot tạo ảnh & video", "|2| bot", "ns bot"),
+    # v9.46: Bot 2 = any other Telegram bot that works EXACTLY like Bot 1 (same buttons/flow),
+    # configured by the user via its @username (chat keywords are resolved dynamically).
+    "grok_custom": {
+        "label": "Bot 2 (tự thêm)",
+        "chat_keywords": (),
         "default_hash": "",
     },
 }
+
+
+def parse_bot_username(value: str) -> str:
+    """Accept '@TenBot_bot', 'TenBot_bot', 'https://t.me/TenBot_bot', 'web.telegram.org/k/#@TenBot_bot'."""
+    s = str(value or "").strip().rstrip("/")
+    m = re.search(r"([A-Za-z][A-Za-z0-9_]{3,})$", s)
+    return m.group(1) if m else ""
 
 
 def find_nsbot_tool_button(button_texts: Sequence[str], bot_profile: str) -> int:
@@ -904,6 +908,9 @@ class TelegramPlaywrightQueue:
         self._last_chat_url: str = ""
         self._last_chat_title: str = DEFAULT_BOT_TITLE
         self._browser_error: str = ""
+        self._custom_bot_username: str = ""
+        self._custom_bot_title: str = ""
+        self._selected_profile: str = "grok_studio"
         self._load_meta()
 
         # Queue state (auto-restore unfinished/recent queue from disk just like ToolGrokTele_Mac!)
@@ -929,6 +936,10 @@ class TelegramPlaywrightQueue:
                     self._last_chat_url = str(d["last_chat_url"])
                 if d.get("last_chat_title"):
                     self._last_chat_title = str(d["last_chat_title"])
+                self._custom_bot_username = parse_bot_username(str(d.get("custom_bot_username") or ""))
+                self._custom_bot_title = str(d.get("custom_bot_title") or "")
+                sp = str(d.get("selected_profile") or "grok_studio")
+                self._selected_profile = sp if sp in BOT_PROFILES else "grok_studio"
         except Exception:
             pass
 
@@ -939,6 +950,9 @@ class TelegramPlaywrightQueue:
                     {
                         "last_chat_url": self._last_chat_url,
                         "last_chat_title": self._last_chat_title,
+                        "custom_bot_username": self._custom_bot_username,
+                        "custom_bot_title": self._custom_bot_title,
+                        "selected_profile": self._selected_profile,
                     },
                     ensure_ascii=False,
                     indent=2,
@@ -961,7 +975,8 @@ class TelegramPlaywrightQueue:
         self._aspect_ratio = "9:16"
         self._duration = "15s"
         self._quality = "720p"
-        self._bot_profile = "grok_studio"
+        sel_bp = getattr(self, "_selected_profile", "grok_studio")
+        self._bot_profile = sel_bp if sel_bp in BOT_PROFILES else "grok_studio"
         self._auto_retry_end = True
         self._headless_pref = False
         self._started_at = 0.0
@@ -1093,6 +1108,26 @@ class TelegramPlaywrightQueue:
         self._cmd_queue.put(("open_browser", {"headless": bool(headless), "force_relaunch": bool(force_relaunch)}))
         return self.status()
 
+    def set_bot(self, bot_profile: str = "grok_studio", custom_bot_username: str = "") -> Dict[str, Any]:
+        """Remember the user's Bot choice (Bot 1 / Bot 2 custom @username) so Open Telegram + Start go to the right chat."""
+        bp = str(bot_profile or "grok_studio").strip().lower()
+        bp = bp if bp in BOT_PROFILES else "grok_studio"
+        user = parse_bot_username(custom_bot_username)
+        with self._lock:
+            if user != self._custom_bot_username:
+                self._custom_bot_username = user
+                self._custom_bot_title = ""
+            if not self._running:
+                self._selected_profile = bp
+                self._bot_profile = bp
+            self._save_meta()
+            return self._snapshot_locked()
+
+    def _bot_label(self) -> str:
+        if self._bot_profile == "grok_custom":
+            return f"Bot 2: @{self._custom_bot_username}" if self._custom_bot_username else "Bot 2"
+        return BOT_PROFILES.get(self._bot_profile, {}).get("label", "Bot Telegram")
+
     def close_browser(self) -> Dict[str, Any]:
         self._stop_flag = True
         if self._thread is not None and self._thread.is_alive():
@@ -1120,9 +1155,15 @@ class TelegramPlaywrightQueue:
         quality: str = "1080p",
         headless: bool = False,
         bot_profile: str = "grok_studio",
+        custom_bot_username: str = "",
     ) -> Dict[str, Any]:
         if not PLAYWRIGHT_AVAILABLE:
             raise RuntimeError(f"Chưa có Playwright: {_PLAYWRIGHT_ERR}")
+        req_bp = str(bot_profile or "grok_studio").strip().lower()
+        req_bp = req_bp if req_bp in BOT_PROFILES else "grok_studio"
+        req_user = parse_bot_username(custom_bot_username) or self._custom_bot_username
+        if req_bp == "grok_custom" and not req_user:
+            raise ValueError("Chưa nhập @username của Bot 2 — dán @TenBot_bot (hoặc link t.me/TenBot_bot) vào ô cạnh mục chọn Bot rồi bấm chạy lại.")
         clean_prompt = (prompt or "").strip()
         if not images:
             raise ValueError("Hãy chọn ít nhất 1 ảnh sản phẩm.")
@@ -1146,8 +1187,12 @@ class TelegramPlaywrightQueue:
             self._aspect_ratio = str(aspect_ratio or "9:16").strip() or "9:16"
             self._duration = str(duration or "10s").strip() or "10s"
             self._quality = str(quality or "1080p").strip() or "1080p"
-            bp = str(bot_profile or "grok_studio").strip().lower()
-            self._bot_profile = bp if bp in BOT_PROFILES else "grok_studio"
+            self._bot_profile = req_bp
+            self._selected_profile = req_bp
+            if req_user and req_user != self._custom_bot_username:
+                self._custom_bot_username = req_user
+                self._custom_bot_title = ""
+            self._save_meta()
             self._auto_retry_end = bool(auto_retry_end)
             self._headless_pref = bool(headless)
             self._started_at = time.time()
@@ -1252,7 +1297,7 @@ class TelegramPlaywrightQueue:
                 self._logs.append(f"[{time.strftime('%H:%M:%S')}] Tất cả {len(self._items)} video đã có sẵn trong thư mục lưu.")
                 return self._snapshot_locked()
 
-            bp_label = BOT_PROFILES.get(self._bot_profile, {}).get("label", self._bot_profile)
+            bp_label = self._bot_label()
             self._logs.append(
                 f"[{time.strftime('%H:%M:%S')}] Bắt đầu tạo {len(self._items)} video trên {bp_label} "
                 f"({self._aspect_ratio} | {self._duration} | {self._quality}, chờ tối đa {self._timeout_sec}s)."
@@ -1607,6 +1652,7 @@ class TelegramPlaywrightQueue:
             "duration": self._duration,
             "quality": self._quality,
             "bot_profile": self._bot_profile,
+            "custom_bot_username": self._custom_bot_username,
             "auto_retry_end": self._auto_retry_end,
             "total": total,
             "completed": completed,
@@ -1651,6 +1697,17 @@ class TelegramPlaywrightQueue:
     def _remember_chat_from_state(self, st: Dict[str, Any]) -> None:
         url = str(st.get("url") or "").strip()
         title = str(st.get("peerTitle") or "").strip()
+        if self._bot_profile == "grok_custom":
+            # Bot 2: remember its display title once we're on its chat (used for fast chat matching later)
+            u = self._custom_bot_username.lower()
+            if u and st.get("hasChatInput") and title and (f"@{u}" in url.lower()) and title != self._custom_bot_title:
+                self._custom_bot_title = title
+                self._save_meta()
+            return  # never overwrite Bot 1's remembered chat URL with Bot 2's
+        if self._custom_bot_username and f"@{self._custom_bot_username.lower()}" in url.lower():
+            return
+        if self._custom_bot_title and title and title == self._custom_bot_title:
+            return
         if st.get("loggedIn") and st.get("hasChatInput") and "#" in url and url.lower().startswith("http"):
             changed = (url != self._last_chat_url) or (title and title != self._last_chat_title)
             if changed:
@@ -1771,6 +1828,8 @@ class TelegramPlaywrightQueue:
         return True
 
     def _resolve_target_url(self) -> str:
+        if self._bot_profile == "grok_custom" and self._custom_bot_username:
+            return f"{TELEGRAM_WEB_K_URL}#@{self._custom_bot_username}"
         c = str(self._last_chat_url or "").strip()
         if c.lower().startswith("https://web.telegram.org/k/") and "#" in c:
             return c
@@ -2916,10 +2975,21 @@ class TelegramPlaywrightQueue:
     def _ensure_correct_bot_chat(self) -> Dict[str, Any]:
         """Make sure the open Telegram Web K chat matches the user's selected `self._bot_profile`."""
         spec = BOT_PROFILES.get(self._bot_profile, BOT_PROFILES["grok_studio"])
-        kws = spec["chat_keywords"]
+        kws = tuple(spec["chat_keywords"])
+        if self._bot_profile == "grok_custom":
+            kws = tuple(k for k in (self._custom_bot_title.strip().lower(),) if k)
         st = self._poll_browser_state()
         cur_title = str(st.get("peerTitle") or "").lower()
+        cur_url = str(st.get("url") or "").lower()
         if st.get("hasChatInput") and st.get("hasAttachBtn") and any(k in cur_title for k in kws):
+            return st
+        if (
+            self._bot_profile == "grok_custom"
+            and self._custom_bot_username
+            and st.get("hasChatInput")
+            and st.get("hasAttachBtn")
+            and f"@{self._custom_bot_username.lower()}" in cur_url
+        ):
             return st
         for kw in kws:
             try:
@@ -2943,7 +3013,7 @@ class TelegramPlaywrightQueue:
             except Exception:
                 pass
         # Final fallback for Bot 1: navigate directly to remembered Bot URL (#@GrokKian2_bot / #9288807864)
-        if self._bot_profile == "grok_studio":
+        if self._bot_profile in ("grok_studio", "grok_custom"):
             try:
                 target_url = self._resolve_target_url()
                 self._log(f"↳ Tự mở thẳng link Bot '{target_url}'...")
@@ -3307,7 +3377,7 @@ class TelegramPlaywrightQueue:
             st = self._ensure_correct_bot_chat()
 
             if not st.get("hasChatInput"):
-                bp_label = BOT_PROFILES.get(self._bot_profile, {}).get("label", "Bot Telegram")
+                bp_label = self._bot_label()
                 self.pause(f"Hãy bấm mở khung chat '{bp_label}' trên cửa sổ Chrome Telegram rồi bấm Tiếp tục.")
                 return
 

@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.45"
+APP_VERSION = "9.46"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -2997,7 +2997,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.45</span>
+      <span class="sv-ver" id="appVerBadge">v9.46</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3399,9 +3399,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <div class="sv-studio-controls">
             <select id="teleBotProfile" title="Chọn con Bot Telegram muốn chạy" onchange="onChangeTeleBotProfile()" style="max-width:215px; font-weight:700; color:var(--accent);">
               <option value="grok_studio" selected>🤖 Bot 1: Grok Unlimited Studio 2</option>
-              <option value="nsbot_grok">🤖 Bot 2: NS BOT — GROK</option>
-              <option value="nsbot_omni">✨ Bot 3: NS BOT — OMNI 1.2 / VEO 3</option>
+              <option value="grok_custom">🤖 Bot 2: (bấm để thêm bot mới)</option>
             </select>
+            <input id="teleCustomBot" class="hidden" type="text" placeholder="@username Bot 2 (vd: @TenBot_bot)" title="Dán @username hoặc link t.me của Bot Telegram thứ 2 (Bot phải có nút giống Bot 1)" onchange="onChangeTeleCustomBot()" style="width:175px; font-size:11.5px; padding:4px 8px;" />
             <select id="teleAspectRatio" onchange="onChangeTeleVideoOpts()" title="Tuỳ chỉnh tỷ lệ khung hình video" style="width:74px;">
               <option value="9:16" selected>9:16</option>
               <option value="16:9">16:9</option>
@@ -7172,6 +7172,46 @@ const TELE_BOT_SPECS = {
   },
 };
 
+TELE_BOT_SPECS.grok_custom = TELE_BOT_SPECS.grok_studio;
+delete TELE_BOT_SPECS.nsbot_grok;
+delete TELE_BOT_SPECS.nsbot_omni;
+function _parseBotUsername(v) {
+  const s = String(v || "").trim().replace(/\/+$/, "");
+  const m = s.match(/([A-Za-z][A-Za-z0-9_]{3,})$/);
+  return m ? m[1] : "";
+}
+function _getCustomBotUsername() {
+  const el = document.getElementById("teleCustomBot");
+  let v = el ? _parseBotUsername(el.value) : "";
+  if (!v) { try { v = _parseBotUsername(localStorage.getItem("ghepclip_tele_custom_bot") || ""); } catch (e) {} }
+  return v;
+}
+function _syncCustomBotUi(bp, skipFocus) {
+  const el = document.getElementById("teleCustomBot");
+  const bpEl = document.getElementById("teleBotProfile");
+  let u = "";
+  try { u = _parseBotUsername(localStorage.getItem("ghepclip_tele_custom_bot") || ""); } catch (e) {}
+  if (el) {
+    if (!el.value && u) el.value = "@" + u;
+    el.classList.toggle("hidden", bp !== "grok_custom");
+  }
+  if (bpEl) {
+    const op = Array.from(bpEl.options).find(o => o.value === "grok_custom");
+    if (op) op.textContent = u ? `🤖 Bot 2: @${u}` : "🤖 Bot 2: (bấm để thêm bot mới)";
+  }
+  if (bp === "grok_custom" && !u && el && !skipFocus) setTimeout(() => el.focus(), 60);
+  try { api("/api/tele_web/set_bot", { bot_profile: bp, custom_bot_username: u }).catch(() => {}); } catch (e) {}
+}
+function onChangeTeleCustomBot() {
+  const el = document.getElementById("teleCustomBot");
+  const raw = el ? el.value.trim() : "";
+  const u = _parseBotUsername(raw);
+  if (raw && !u) { alert("Username Bot không hợp lệ — dán dạng @TenBot_bot hoặc link https://t.me/TenBot_bot"); return; }
+  try { localStorage.setItem("ghepclip_tele_custom_bot", u); } catch (e) {}
+  if (el) el.value = u ? "@" + u : "";
+  const bpEl = document.getElementById("teleBotProfile");
+  _syncCustomBotUi(bpEl ? bpEl.value : "grok_custom", true);
+}
 function onChangeTeleBotProfile(skipSave = false) {
   const bpEl = document.getElementById("teleBotProfile");
   const arEl = document.getElementById("teleAspectRatio");
@@ -7192,6 +7232,7 @@ function onChangeTeleBotProfile(skipSave = false) {
   fillSel(arEl, spec.ratios, "9:16");
   fillSel(durEl, spec.durations, spec.defDur);
   fillSel(qEl, spec.qualities, spec.defQual);
+  _syncCustomBotUi(bp, skipSave);
 }
 
 function onChangeTeleVideoOpts(skipServerSync = false) {
@@ -7784,7 +7825,7 @@ async function startTeleBatch() {
       aspect_ratio: arEl ? arEl.value : "9:16",
       duration: durEl ? durEl.value : "15s",
       quality: qualEl ? qualEl.value : "720p",
-      bot_profile: bpEl ? bpEl.value : "grok_studio",
+      bot_profile: bpEl ? bpEl.value : "grok_studio", custom_bot_username: _getCustomBotUsername(),
       headless: hideEl ? Boolean(hideEl.checked) : false,
     });
     startTeleStatusPolling();
@@ -8698,6 +8739,10 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                 )
                 return
 
+            if parsed.path == "/api/tele_web/set_bot":
+                self._send_json(TELE_PW.set_bot(bot_profile=str(body.get("bot_profile") or "grok_studio"), custom_bot_username=str(body.get("custom_bot_username") or "")))
+                return
+
             if parsed.path == "/api/tele_web/start":
                 self._send_json(
                     TELE_PW.start(
@@ -8711,7 +8756,7 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                         aspect_ratio=str(body.get("aspect_ratio") or "9:16"),
                         duration=str(body.get("duration") or "10s"),
                         quality=str(body.get("quality") or "1080p"),
-                        bot_profile=str(body.get("bot_profile") or "grok_studio"),
+                        bot_profile=str(body.get("bot_profile") or "grok_studio"), custom_bot_username=str(body.get("custom_bot_username") or ""),
                         headless=bool(body.get("headless", False)),
                     )
                 )
