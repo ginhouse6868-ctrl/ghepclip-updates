@@ -1,12 +1,12 @@
 {
-  "version": "9.41",
-  "updated_at": "2026-12-19 13:32:28",
-  "notes": "Chế độ App Native thật (macOS WKWebView & Windows WebView2): giao diện GhepClip chạy độc lập như 1 ứng dụng thật trên Dock/Applications, tách hẳn khỏi Google Chrome (tắt Chrome app vẫn chạy bình thường), tự lưu cài đặt/prompt và hỗ trợ tự khởi động lại khi bấm Cập nhật.",
+  "version": "9.42",
+  "updated_at": "2026-12-21 11:24:35",
+  "notes": "Thay toàn bộ 5 cặp Prompt mới cho gói 📦 Đồ bộ 2 clip (5 cặp • 1 lần up) theo lời thoại mới; tự gọn phần khoá trang phục ở clip 2 để không bị cắt mất câu khẩu hình/giọng miền Nam (giới hạn 1024 ký tự của Telegram).",
   "files": [
     {
       "name": "app.py",
-      "size": 387273,
-      "sha256": "09eb548d594809aae9b1cd45190a5ba67a8776687e6ac7badee0eccc7445778c"
+      "size": 389308,
+      "sha256": "8abc90c5370e203b273e8ba42f471a00cb2ab3c4977cf76843f633f0dfc2ad2b"
     },
     {
       "name": "merger.py",
