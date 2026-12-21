@@ -1,12 +1,12 @@
 {
-  "version": "9.47",
-  "updated_at": "2026-12-21 19:37:30",
-  "notes": "Tab Tạo Video Grok: Bot 1 • Tài khoản 1 và Bot 2 • Tài khoản 2 — mỗi tài khoản Telegram có Chrome & đăng nhập RIÊNG, nhớ vĩnh viễn, không đè nhau. Đổi tài khoản chỉ cần chọn trong danh sách (tự mở đúng Chrome). Bot 2 để trống ô @username = cùng bot với Bot 1.",
+  "version": "9.48",
+  "updated_at": "2026-12-21 19:47:46",
+  "notes": "Tab Ghép Clip: bỏ hẳn chức năng 🔥 đẩy Hook/cảnh đẹp lên đầu — luôn giữ nguyên thứ tự clip gốc (1→2→3).",
   "files": [
     {
       "name": "app.py",
-      "size": 336096,
-      "sha256": "10753f4c9a2f07c675c399f86b675fb80da504ed782432a378ab230cefd3fb71"
+      "size": 335931,
+      "sha256": "89ecd8a8ddcaf9d590b34fad7a93c820e6655e0f3a71aaffdb9825f66c28d034"
     },
     {
       "name": "merger.py",

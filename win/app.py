@@ -42,7 +42,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.47"
+APP_VERSION = "9.48"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -1276,7 +1276,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.47</span>
+      <span class="sv-ver" id="appVerBadge">v9.48</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -1309,7 +1309,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <div class="sv-presets">
           <button id="presetFashionBtn" class="preset-pill" onclick="applyPreset('fashion')">👗 Thời trang (3 clip)</button>
           <button id="presetPantsBtn" class="preset-pill" onclick="applyPreset('pants')">👖 Quần (2 clip)</button>
-          <button id="presetFoodBtn" class="preset-pill" onclick="applyPreset('food')">🍜 Đồ ăn (1.4x • Hook #1)</button>
+          <button id="presetFoodBtn" class="preset-pill" onclick="applyPreset('food')">🍜 Đồ ăn (1.4x)</button>
         </div>
         <span id="presetHint" style="font-size:11.5px; color:var(--muted); max-width:340px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Tự căn tốc độ, nhạc nền và chạy ngầm mượt mà trên Windows.</span>
         <span id="heroCounter" class="hidden"></span>
@@ -2656,7 +2656,7 @@ function updatePresetButtons() {
   const isFashion = (currentCategory === "fashion");
   const isPants = (currentCategory === "pants");
   const isFood = (currentCategory === "food");
-  if (hookRow) hookRow.classList.toggle("hidden", !isFood);
+  if (hookRow) hookRow.classList.add("hidden");
   if (musicWrap) musicWrap.classList.toggle("hidden", isFood);
   if (musicVolWrap) musicVolWrap.classList.toggle("hidden", isFood);
   if (foodSilentBanner) foodSilentBanner.classList.toggle("hidden", !isFood);
@@ -2758,7 +2758,7 @@ function getMusicOptions() {
     music_volume: Number(document.getElementById("musicVol").value || 5) / 100.0,
     speed: Number(document.getElementById("clipSpeed") ? document.getElementById("clipSpeed").value : 1),
     mute_original: isFood ? true : Boolean(document.getElementById("muteOrig") && document.getElementById("muteOrig").checked),
-    best_hook_first: isFood && Boolean(document.getElementById("bestHookFirst") && document.getElementById("bestHookFirst").checked),
+    best_hook_first: false,
     trim_tail: !isFood && Boolean(document.getElementById("trimTail") && document.getElementById("trimTail").checked),
   };
 }
@@ -4489,7 +4489,7 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                     music_volume=float(body.get("music_volume", 0.05)),
                     speed=float(body.get("speed", 1.0)),
                     mute_original=bool(body.get("mute_original", False)),
-                    best_hook_first=bool(body.get("best_hook_first", False)),
+                    best_hook_first=False,
                     trim_tail=bool(body.get("trim_tail", False)),
                 )
                 self._send_json({"ok": True})
