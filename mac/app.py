@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.52"
+APP_VERSION = "9.53"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -2997,7 +2997,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.52</span>
+      <span class="sv-ver" id="appVerBadge">v9.53</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3474,7 +3474,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
                   ↻ Tự tạo lại video lỗi sau khi xong hết
                 </label>
                 <label class="check" style="font-size:11.5px; color:#93c5fd; margin:0;" title="Chọn lại đúng thư mục ảnh cũ → clip nào đã có file video trong thư mục lưu sẽ tự BỎ QUA, chỉ tạo phần còn thiếu (không tốn lượt Grok)">
-                  <input id="teleSkipExisting" type="checkbox" checked onchange="onToggleTeleSkipExisting(this)" />
+                  <input id="teleSkipExisting" type="checkbox" onchange="onToggleTeleSkipExisting(this)" />
                   ⏭ Bỏ qua clip đã có video
                 </label>
               </div>
@@ -7887,16 +7887,19 @@ async function _confirmDropTeleSession() {
 }
 function _teleSkipExisting() {
   const el = document.getElementById("teleSkipExisting");
-  return el ? Boolean(el.checked) : true;
+  return el ? Boolean(el.checked) : false;
 }
 function onToggleTeleSkipExisting(el) {
-  try { localStorage.setItem("ghepclip_tele_skip_existing", el && el.checked ? "1" : "0"); } catch (e) {}
+  try { localStorage.setItem("ghepclip_tele_skip_same_v953", el && el.checked ? "1" : "0"); } catch (e) {}
 }
 (function _restoreTeleSkipExisting() {
   const run = () => {
     const el = document.getElementById("teleSkipExisting");
     if (!el) return;
-    try { const v = localStorage.getItem("ghepclip_tele_skip_existing"); if (v !== null) el.checked = (v === "1"); } catch (e) {}
+    try {
+      const v = localStorage.getItem("ghepclip_tele_skip_same_v953");
+      el.checked = (v === "1");
+    } catch (e) { el.checked = false; }
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", run); else run();
 })();

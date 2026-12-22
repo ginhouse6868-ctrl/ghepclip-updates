@@ -10,6 +10,7 @@ with a dedicated persistent profile (~/.ghepclip_tele_pw_profile) — scan Teleg
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import mimetypes
 import os
@@ -32,6 +33,44 @@ if _VENDOR_DIR.is_dir() and str(_VENDOR_DIR) not in sys.path:
 
 TELEGRAM_WEB_K_URL = "https://web.telegram.org/k/"
 MAX_CAPTION_CHARS = 1020
+
+def _file_sha1(path: Path) -> str:
+    try:
+        h = hashlib.sha1()
+        with path.open("rb") as f:
+            while True:
+                chunk = f.read(131072)
+                if not chunk:
+                    break
+                h.update(chunk)
+        return h.hexdigest()
+    except Exception:
+        return ""
+
+
+def _load_clip_sources_map(out_dir: Path) -> Dict[str, str]:
+    reg = out_dir / ".ghepclip_sources.json"
+    try:
+        if reg.is_file():
+            d = json.loads(reg.read_text(encoding="utf-8"))
+            if isinstance(d, dict):
+                return {str(k): str(v) for k, v in d.items()}
+    except Exception:
+        pass
+    return {}
+
+
+def _record_clip_source_sha1(saved_video: Path, image_path: str) -> None:
+    try:
+        img_hash = _file_sha1(Path(image_path))
+        if not img_hash:
+            return
+        reg = saved_video.parent / ".ghepclip_sources.json"
+        data = _load_clip_sources_map(saved_video.parent)
+        data[saved_video.name] = img_hash
+        reg.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:
+        pass
 # v9.44: progressive auto cool-down (seconds) when Bot lags -> 4 consecutive failed clips
 AUTO_COOLDOWN_SCHEDULE = [120, 180, 300, 300, 600, 600, 900, 900]
 DEFAULT_PROFILE_DIR = Path.home() / ".ghepclip_tele_pw_profile"
@@ -1177,7 +1216,7 @@ class TelegramPlaywrightQueue:
         output_dir: str,
         delay_sec: int = 4,
         timeout_sec: int = 300,
-        skip_existing: bool = True,
+        skip_existing: bool = False,
         auto_retry_end: bool = True,
         aspect_ratio: str = "9:16",
         duration: str = "10s",
@@ -1251,6 +1290,25 @@ class TelegramPlaywrightQueue:
             used_out_paths: set = set()
             path_to_clean_stem: Dict[str, str] = {}
             short_seq = 1
+            sources_map = _load_clip_sources_map(out_dir)
+            path_to_hash: Dict[str, str] = {}
+            path_same_source: Dict[str, bool] = {}
+
+            def _stem_has_disk_files(st_name: str) -> bool:
+                return (
+                    (out_dir / f"{st_name} (1).mp4").is_file()
+                    or (out_dir / f"{st_name} (2).mp4").is_file()
+                    or (out_dir / f"{st_name}.mp4").is_file()
+                )
+
+            def _next_free_anh_stem() -> str:
+                nonlocal short_seq
+                while True:
+                    cand = f"anh_{short_seq:02d}"
+                    short_seq += 1
+                    if not _stem_has_disk_files(cand) and cand not in path_to_clean_stem.values():
+                        return cand
+
             for idx, im in enumerate(images):
                 p = Path(str(im.get("path") or "")).expanduser()
                 if not p.is_file():
@@ -1258,46 +1316,72 @@ class TelegramPlaywrightQueue:
                 row_prompt = str(im.get("prompt") or "").strip() or clean_prompt
                 batch_no = int(im.get("batch_no") or 0)
                 src_key = str(p.resolve()).lower()
+                if src_key not in path_to_hash:
+                    path_to_hash[src_key] = _file_sha1(p)
+                img_hash = path_to_hash[src_key]
+
                 if src_key in path_to_clean_stem:
                     base_stem = path_to_clean_stem[src_key]
+                    same_src = path_same_source.get(src_key, False)
                 else:
                     raw_stem = re.sub(r'[\\/:*?"<>|]+', "_", p.stem).strip() or f"anh_{short_seq:02d}"
                     if _is_ugly_machine_stem(raw_stem):
-                        while True:
-                            cand_base = f"anh_{short_seq:02d}"
-                            short_seq += 1
-                            existing_any = (
-                                (out_dir / f"{cand_base} (1).mp4").is_file()
-                                or (out_dir / f"{cand_base}.mp4").is_file()
-                                or cand_base in path_to_clean_stem.values()
-                            )
-                            if skip_existing or not existing_any:
-                                base_stem = cand_base
-                                break
+                        # Check if any existing anh_XX in sources_map came from THIS exact image hash
+                        matched_prev = ""
+                        if skip_existing and img_hash:
+                            for k_name, v_hash in sources_map.items():
+                                if v_hash == img_hash and k_name.endswith(" (1).mp4"):
+                                    cand_prev = k_name[:-8]
+                                    if cand_prev not in path_to_clean_stem.values():
+                                        matched_prev = cand_prev
+                                        break
+                        if matched_prev:
+                            base_stem = matched_prev
+                            same_src = True
+                        else:
+                            base_stem = _next_free_anh_stem()
+                            same_src = False
                     else:
-                        base_stem = raw_stem
+                        disk_busy = _stem_has_disk_files(raw_stem) or (raw_stem in path_to_clean_stem.values())
+                        # ONLY treat existing disk clips as matching if SHA-1 proves they came from THIS exact image!
+                        verified_same = bool(
+                            skip_existing
+                            and img_hash
+                            and raw_stem not in path_to_clean_stem.values()
+                            and any(
+                                sources_map.get(f"{raw_stem} ({k}).mp4") == img_hash
+                                for k in (1, 2, 3)
+                            )
+                        )
+                        if verified_same:
+                            base_stem = raw_stem
+                            same_src = True
+                        elif not disk_busy:
+                            base_stem = raw_stem
+                            same_src = False
+                        else:
+                            # Different image with colliding name (e.g. new batch's anh_26.png or IMG_5901.png):
+                            # give it a fresh group stem so it NEVER false-skips AND NEVER mixes (3),(4) into old (1),(2)!
+                            if re.fullmatch(r"anh_\d+", raw_stem, flags=re.IGNORECASE):
+                                base_stem = _next_free_anh_stem()
+                            else:
+                                d_idx = 2
+                                while True:
+                                    cand = f"{raw_stem}_d{d_idx}"
+                                    if not _stem_has_disk_files(cand) and cand not in path_to_clean_stem.values():
+                                        base_stem = cand
+                                        break
+                                    d_idx += 1
+                            same_src = False
                     path_to_clean_stem[src_key] = base_stem
+                    path_same_source[src_key] = same_src
 
-                if skip_existing:
-                    seen_n = used_names.get(base_stem, 0) + 1
-                    used_names[base_stem] = seen_n
-                    out_name = f"{base_stem} ({seen_n}).mp4"
-                    out_path = out_dir / out_name
-                else:
-                    # Clean parenthesis numbering: `anh_01 (1).mp4`, `anh_01 (2).mp4`, `anh_01 (3).mp4`
-                    # Auto-groups seamlessly in Tab 1 (Ghép Clip) in exact 1 -> 2 -> 3 order!
-                    seq = max(1, used_names.get(base_stem, 0) + 1)
-                    while True:
-                        cand_name = f"{base_stem} ({seq}).mp4"
-                        cand_path = out_dir / cand_name
-                        cand_key = str(cand_path).lower()
-                        if cand_key not in used_out_paths and not (cand_path.is_file() and cand_path.stat().st_size > 25000):
-                            out_name = cand_name
-                            out_path = cand_path
-                            used_names[base_stem] = seq
-                            used_out_paths.add(cand_key)
-                            break
-                        seq += 1
+                seen_n = used_names.get(base_stem, 0) + 1
+                used_names[base_stem] = seen_n
+                out_name = f"{base_stem} ({seen_n}).mp4"
+                out_path = out_dir / out_name
+                used_out_paths.add(str(out_path).lower())
+
                 item = TelePwItem(
                     task_id=f"{batch_id}_{idx}",
                     index=idx,
@@ -1308,7 +1392,13 @@ class TelegramPlaywrightQueue:
                     output_path=str(out_path),
                     batch_no=batch_no,
                 )
-                if skip_existing and out_path.is_file() and out_path.stat().st_size > 25000:
+                if (
+                    skip_existing
+                    and same_src
+                    and out_path.is_file()
+                    and out_path.stat().st_size > 25000
+                    and sources_map.get(out_name) == img_hash
+                ):
                     item.status = "skipped"
                     item.size_mb = round(out_path.stat().st_size / (1024 * 1024), 2)
                     item.message = f"Đã có sẵn ({item.size_mb} MB)"
@@ -3510,6 +3600,7 @@ class TelegramPlaywrightQueue:
                                 item.size_mb = size_mb
                                 item.message = f"Xong ({size_mb} MB • tải lại, không tốn lượt)"
                                 self._save_queue_state_locked()
+                            _record_clip_source_sha1(saved, item.image_path)
                             self._log(f"✓ Đã lưu {saved.name} ({size_mb} MB) — tải lại video có sẵn, không tốn lượt Grok!")
                             self._consecutive_fails = 0
                             self._cooldown_rounds = 0
@@ -3640,6 +3731,7 @@ class TelegramPlaywrightQueue:
                             item.size_mb = size_mb
                             item.message = f"Xong ({size_mb} MB • {elapsed}s)"
                             self._save_queue_state_locked()
+                        _record_clip_source_sha1(saved, item.image_path)
                         self._log(f"✓ Đã lưu {saved.name} ({size_mb} MB • {elapsed}s)")
                         self._consecutive_fails = 0
                         self._cooldown_rounds = 0

@@ -1,12 +1,12 @@
 {
-  "version": "9.52",
-  "updated_at": "2026-12-22 18:54:59",
-  "notes": "Tab Tạo Video Grok: thêm 2 gói mẫu 📦 Áo lẻ 2 clip và 📦 Đầm tiệc 2 clip (bấm mở popup tự điền / thêm bớt từng cặp Clip 1 + Clip 2, lưu lại dùng lâu dài y hệt Đồ bộ & Đồ ngủ).",
+  "version": "9.53",
+  "updated_at": "2026-12-22 20:52:13",
+  "notes": "Tab Tạo Video Grok: sửa triệt để lỗi nhận nhầm video cũ trùng tên (anh_01..anh_26, IMG_xxxx) trong thư mục lưu thành 'Đã có sẵn' — tắt mặc định ô '⏭ Bỏ qua clip đã có video', đối chiếu mã nội dung ảnh gốc (SHA-1) để không bao giờ ghép nhầm video mẫu cũ sang mẫu mới, và tự đặt tên nhóm mới không bị trộn với clip mẻ trước.",
   "files": [
     {
       "name": "app.py",
-      "size": 349553,
-      "sha256": "80360f7fb9c371b9f5101c78a31e74d8cc309fef4c1295eb1ca8207400e6cd6a"
+      "size": 349569,
+      "sha256": "7d457e249ac8ff619521c8e56c6cf51380cfc5ea5a9c8fafbad3f7dcecaa2ebf"
     },
     {
       "name": "merger.py",
@@ -25,8 +25,8 @@
     },
     {
       "name": "tele_pw_engine.py",
-      "size": 177669,
-      "sha256": "3ab435186ac7b7992b7367c9ae40eb0e707523b26177969db2cfdf1e271f52a3"
+      "size": 181410,
+      "sha256": "b3a949af8dd1e0c8549498f857cae4010b76e68cb83788592e6e822133c074d4"
     },
     {
       "name": "updater.py",
