@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.50"
+APP_VERSION = "9.51"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -2997,7 +2997,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.50</span>
+      <span class="sv-ver" id="appVerBadge">v9.51</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -7506,6 +7506,143 @@ function resetTelePackOverride(idx) {
   try { localStorage.removeItem(_telePackOverrideKey(idx)); } catch (e) {}
   renderTeleSavedPrompts();
 }
+function _splitPrompts(txt) {
+  return String(txt || "").split(/\n\s*\n/).map(x => x.trim()).filter(Boolean);
+}
+let _packEdIdx = -1;
+let _packEdRoot = null;
+function _peClipLabel(per, c) {
+  if (per === 2) return c === 0 ? "🎬 Clip 1 — đi tới, vuốt áo trên móc" : "🎬 Clip 2 — đứng toàn thân → cận, ôm áo";
+  return `🎬 Clip ${c + 1}`;
+}
+function _peCntHtml(len) {
+  const bad = len > 1020;
+  return `<span class="pe-cnt" style="font-size:11px; font-weight:700; color:${bad ? "#f87171" : "#94a3b8"};">${len} / 1020 ký tự${bad ? " ⚠ quá dài, Telegram sẽ cắt mất phần cuối" : ""}</span>`;
+}
+function _peCollect() {
+  if (!_packEdRoot) return [];
+  return Array.from(_packEdRoot.querySelectorAll(".pe-group")).map(g =>
+    Array.from(g.querySelectorAll("textarea.pe-ta")).map(t => t.value.replace(/\n\s*\n+/g, "\n").trim())
+  );
+}
+function _peRender(groups, per) {
+  if (!_packEdRoot) return;
+  const list = _packEdRoot.querySelector(".pe-list");
+  list.innerHTML = groups.map((g, gi) => `
+    <div class="pe-group" style="border:1px solid rgba(148,163,184,0.22); border-radius:12px; padding:10px 12px; margin-bottom:10px; background:rgba(15,23,42,0.6);">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <b style="color:#6ee7b7; font-size:13px;">Cặp ${gi + 1}</b>
+        <div style="display:flex; gap:6px;">
+          <button class="small" data-pe-act="up" data-g="${gi}" title="Đưa cặp này lên trên" ${gi === 0 ? "disabled" : ""}>↑</button>
+          <button class="small" data-pe-act="down" data-g="${gi}" title="Đưa cặp này xuống dưới" ${gi === groups.length - 1 ? "disabled" : ""}>↓</button>
+          <button class="small soft-matcha" data-pe-act="dup" data-g="${gi}" title="Nhân bản cặp này để sửa lời thoại">⧉ Nhân bản</button>
+          <button class="small danger" data-pe-act="del" data-g="${gi}" title="Xoá cặp này">🗑 Xoá</button>
+        </div>
+      </div>
+      ${Array.from({ length: per }, (_, c) => {
+        const v = g[c] || "";
+        return `<div style="margin-top:6px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;">
+            <span style="font-size:11.5px; color:#cbd5e1; font-weight:600;">${_peClipLabel(per, c)}</span>${_peCntHtml(v.length)}
+          </div>
+          <textarea class="pe-ta" rows="5" style="width:100%; box-sizing:border-box; font-size:12.5px; line-height:1.45; resize:vertical;" placeholder="Nhập Prompt cho clip ${c + 1}...">${escapeHtml(v)}</textarea>
+        </div>`;
+      }).join("")}
+    </div>`).join("");
+  const sub = _packEdRoot.querySelector(".pe-sub");
+  if (sub) sub.textContent = `${groups.length} cặp × ${per} clip = ${groups.length * per} Prompt • Mỗi ảnh lấy lần lượt 1 cặp (Ảnh 1 → Cặp 1, Ảnh 2 → Cặp 2... hết thì quay lại Cặp 1)`;
+}
+function closeTelePackEditor() {
+  if (_packEdRoot) { _packEdRoot.remove(); _packEdRoot = null; }
+  _packEdIdx = -1;
+}
+function openTelePackEditor(idx) {
+  const pack = BUILTIN_TELE_PROMPT_PACKS[idx];
+  if (!pack) return;
+  closeTelePackEditor();
+  _packEdIdx = idx;
+  const per = Math.max(1, Number(pack.clipsPerImg) || 2);
+  const list = _splitPrompts(_getTelePackText(idx));
+  const groups = [];
+  for (let i = 0; i < list.length; i += per) groups.push(list.slice(i, i + per));
+  if (!groups.length) groups.push(Array(per).fill(""));
+  const root = document.createElement("div");
+  root.style.cssText = "position:fixed; inset:0; z-index:99999; background:rgba(3,7,18,0.74); display:flex; align-items:center; justify-content:center; padding:18px;";
+  root.innerHTML = `
+    <div style="width:min(1000px, 96vw); max-height:92vh; display:flex; flex-direction:column; background:#0b1220; border:1px solid rgba(110,231,183,0.35); border-radius:16px; box-shadow:0 24px 80px rgba(0,0,0,0.6);">
+      <div style="padding:14px 18px 10px; border-bottom:1px solid rgba(148,163,184,0.18); display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+        <div>
+          <div style="font-size:16px; font-weight:800; color:#e2e8f0;">✏️ Sửa gói: ${escapeHtml(pack.name.replace(/\s*\(.*\)\s*$/, ""))}${_isTelePackEdited(idx) ? ' <span style="font-size:11px; color:#fbbf24;">(đang dùng bản bạn đã sửa)</span>' : ""}</div>
+          <div class="pe-sub" style="font-size:11.5px; color:#94a3b8; margin-top:3px;"></div>
+        </div>
+        <button class="small" data-pe-act="close" title="Đóng (không lưu)">✕</button>
+      </div>
+      <div class="pe-list" style="padding:12px 18px; overflow:auto; flex:1;"></div>
+      <div style="padding:10px 18px 14px; border-top:1px solid rgba(148,163,184,0.18); display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="small soft-matcha" data-pe-act="add" title="Thêm 1 cặp mới (copy cặp cuối để bạn chỉ cần sửa lời thoại)">＋ Thêm cặp</button>
+          <button class="small soft-warm" data-pe-act="reset" title="Bỏ hết chỉnh sửa, quay về câu lệnh gốc ban đầu">↺ Về câu lệnh gốc</button>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="small" data-pe-act="close">Huỷ</button>
+          <button class="small soft-matcha" data-pe-act="save" title="Lưu lại, chưa nạp vào ô Prompt">💾 Lưu</button>
+          <button class="sv-cta-inline" data-pe-act="use" style="padding:6px 14px;" title="Lưu + bật ×${per} clip/ảnh, ${pack.duration || "15s"}, ${pack.quality || "720p"}, Luân phiên và nạp vào ô Prompt">✅ Lưu &amp; dùng gói này</button>
+        </div>
+      </div>
+    </div>`;
+  document.body.appendChild(root);
+  _packEdRoot = root;
+  root.addEventListener("mousedown", e => { if (e.target === root) closeTelePackEditor(); });
+  root.addEventListener("input", e => {
+    const ta = e.target;
+    if (!ta.classList || !ta.classList.contains("pe-ta")) return;
+    const cnt = ta.parentElement.querySelector(".pe-cnt");
+    if (cnt) cnt.outerHTML = _peCntHtml(ta.value.length);
+  });
+  root.addEventListener("click", e => {
+    const btn = e.target.closest("[data-pe-act]");
+    if (!btn) return;
+    const act = btn.getAttribute("data-pe-act");
+    const gi = Number(btn.getAttribute("data-g"));
+    const cur = _peCollect();
+    if (act === "close") return closeTelePackEditor();
+    if (act === "add") { cur.push(cur.length ? cur[cur.length - 1].slice() : Array(per).fill("")); _peRender(cur, per); const l = root.querySelector(".pe-list"); l.scrollTop = l.scrollHeight; return; }
+    if (act === "dup") { cur.splice(gi + 1, 0, cur[gi].slice()); return _peRender(cur, per); }
+    if (act === "del") {
+      if (cur.length <= 1) return alert("Gói phải còn ít nhất 1 cặp.");
+      if (!confirm(`Xoá Cặp ${gi + 1}?`)) return;
+      cur.splice(gi, 1); return _peRender(cur, per);
+    }
+    if (act === "up" && gi > 0) { [cur[gi - 1], cur[gi]] = [cur[gi], cur[gi - 1]]; return _peRender(cur, per); }
+    if (act === "down" && gi < cur.length - 1) { [cur[gi + 1], cur[gi]] = [cur[gi], cur[gi + 1]]; return _peRender(cur, per); }
+    if (act === "reset") {
+      if (!confirm("Bỏ hết chỉnh sửa và quay gói này về câu lệnh GỐC ban đầu?")) return;
+      try { localStorage.removeItem(_telePackOverrideKey(idx)); } catch (err) {}
+      renderTeleSavedPrompts();
+      const base = _splitPrompts(pack.text), g2 = [];
+      for (let i = 0; i < base.length; i += per) g2.push(base.slice(i, i + per));
+      return _peRender(g2, per);
+    }
+    if (act === "save" || act === "use") {
+      for (let g = 0; g < cur.length; g++) {
+        for (let c = 0; c < per; c++) {
+          if (!cur[g][c]) return alert(`Cặp ${g + 1} còn trống ${_peClipLabel(per, c).replace("🎬 ", "")} — điền vào hoặc xoá cặp đó.`);
+        }
+      }
+      const longest = Math.max(...cur.flat().map(x => x.length));
+      if (longest > 1020 && !confirm(`Có Prompt dài ${longest} ký tự (> 1020) — Telegram sẽ cắt mất phần cuối (thường là câu khẩu hình / giọng miền Nam).\n\nVẫn lưu?`)) return;
+      const text = cur.flat().join("\n\n");
+      try {
+        if (text === String(pack.text || "").trim()) localStorage.removeItem(_telePackOverrideKey(idx));
+        else localStorage.setItem(_telePackOverrideKey(idx), text);
+      } catch (err) { return alert("Không lưu được: " + err.message); }
+      renderTeleSavedPrompts();
+      closeTelePackEditor();
+      if (act === "use") applyBuiltinTelePack(idx);
+    }
+  });
+  _peRender(groups, per);
+}
 function applyBuiltinTelePack(idx) {
   const pack = BUILTIN_TELE_PROMPT_PACKS[idx];
   if (!pack) return;
@@ -7589,7 +7726,7 @@ function deleteTeleSavedPrompt(ev, idx) {
 function renderTeleSavedPrompts() {
   const bar = document.getElementById("teleSavedPromptsBar");
   if (!bar) return;
-  const builtinHtml = BUILTIN_TELE_PROMPT_PACKS.map((p, idx) => `<span style="display:inline-flex; gap:3px; align-items:center;"><button class="small soft-matcha" style="padding:3px 9px; font-size:11.5px; font-weight:700;" onclick="applyBuiltinTelePack(${idx})" title="Bấm 1 cái tự bật ④ Luân phiên + ×${p.clipsPerImg || 1} clip/ảnh + ${p.duration || "15s"} + ${p.quality || "720p"} + nạp đủ bộ Prompt! (Bạn vẫn có thể tự đổi số clip/giây/720p-1080p sau khi bấm)">📦 ${escapeHtml(p.name)}</button><button class="small" style="padding:3px 7px; font-size:11px;" onclick="saveTelePackOverride(${idx})" title="Sửa câu lệnh trong ô Prompt xong rồi bấm đây để LƯU ĐÈ cho gói này">✏️ Lưu</button>${_isTelePackEdited(idx) ? `<button class="small soft-warm" style="padding:3px 7px; font-size:11px;" onclick="resetTelePackOverride(${idx})" title="Gói này đang dùng câu lệnh bạn đã sửa — bấm để quay về câu lệnh gốc">↺ Gốc</button>` : ""}</span>`).join("");
+  const builtinHtml = BUILTIN_TELE_PROMPT_PACKS.map((p, idx) => { const nPairs = Math.ceil(_splitPrompts(_getTelePackText(idx)).length / Math.max(1, Number(p.clipsPerImg) || 2)); const nm = String(p.name).replace(/\(\d+ cặp/, "(" + nPairs + " cặp"); return `<button class="small soft-matcha" style="padding:3px 9px; font-size:11.5px; font-weight:700;" onclick="openTelePackEditor(${idx})" title="Bấm để mở bảng xem / sửa / thêm bớt từng cặp Prompt, rồi bấm ✅ Lưu &amp; dùng gói này">📦 ${escapeHtml(nm)}${_isTelePackEdited(idx) ? " ✏️" : ""}</button>`; }).join("");
   const list = getTeleSavedPrompts();
   const userHtml = list.map((it, idx) => {
     const meta = [

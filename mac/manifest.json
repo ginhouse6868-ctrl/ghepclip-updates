@@ -1,12 +1,12 @@
 {
-  "version": "9.50",
-  "updated_at": "2026-12-22 15:43:36",
-  "notes": "Tab Tạo Video Grok: sửa lỗi bấm ▶ Tiếp tục không chạy (tự khởi động lại phần còn lại nếu bộ chạy đã ngừng); chặn lỡ tay chọn ảnh mới làm mất mẻ đang tạm dừng (hỏi xác nhận trước); thêm ô ⏭ Bỏ qua clip đã có video — chọn lại thư mục ảnh cũ là tự chạy nốt phần còn thiếu, không tốn lượt Grok.",
+  "version": "9.51",
+  "updated_at": "2026-12-22 18:25:03",
+  "notes": "Tab Tạo Video Grok: bấm 📦 Đồ bộ 2 clip / Đồ ngủ 2 clip sẽ mở bảng popup — xem, sửa trực tiếp từng cặp Prompt (Clip 1 / Clip 2), thêm cặp, nhân bản, xoá, đổi thứ tự, đếm ký tự từng ô; bấm ✅ Lưu & dùng gói này hoặc ↺ Về câu lệnh gốc.",
   "files": [
     {
       "name": "app.py",
-      "size": 399798,
-      "sha256": "4948cc65da5726efcbdd3ebf1fa6a283b83ad6952c4c5afc90c15e57c77dc12e"
+      "size": 408148,
+      "sha256": "47e21ab86a1a480432959167f5f6b6bd02f0aa0ca6b9df4a8c5c6f0e46485434"
     },
     {
       "name": "merger.py",
