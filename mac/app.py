@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.54"
+APP_VERSION = "9.55"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -2997,7 +2997,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.54</span>
+      <span class="sv-ver" id="appVerBadge">v9.55</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3273,7 +3273,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
               <option value="0">1 đoạn chat</option>
             </select>
             <div class="row" style="gap:4px; flex-wrap:nowrap;">
-              <input id="cgptOutFolder" type="text" placeholder="Nơi lưu: <thư mục ảnh>/chatgpt_anh_xong" style="width:210px;" />
+              <input id="cgptOutFolder" type="text" oninput="cgptCustomOutDir=true" placeholder="Nơi lưu: <thư mục ảnh>/chatgpt_anh_xong" style="width:210px;" />
               <button class="small" onclick="browseCgptOutFolder()" title="Đổi thư mục lưu">📂</button>
             </div>
             <button id="startCgptBtn" class="sv-cta-inline" onclick="startCgptBatch()">▶ Bắt đầu tạo ảnh</button>
@@ -6348,6 +6348,12 @@ async function openCgptExtFolder() {
   try { await api("/api/cgpt/open_ext_folder", {}); } catch (e) { alert(e.message); }
 }
 
+let cgptCustomOutDir = false;
+function _cgptSubfolderForImagePath(firstImgPath) {
+  const sep = firstImgPath.includes("\\") ? "\\" : "/";
+  const dir = firstImgPath.replace(/[\\/][^\\/]+$/, "") || "/";
+  return dir + sep + "chatgpt_anh_xong";
+}
 async function pickCgptImages() {
   try {
     const r = await api("/api/cgpt/pick_images", { prompt: "Chọn 1 hoặc nhiều ảnh sản phẩm" });
@@ -6356,7 +6362,10 @@ async function pickCgptImages() {
         try { await api("/api/cgpt/clear", {}); } catch (e) {}
         cgptHasServerSession = false;
         cgptTableKey = "";
+        cgptImages = [];
+        cgptCustomOutDir = false;
       }
+      const wasEmpty = (cgptImages.length === 0);
       const shared = (document.getElementById("cgptPrompt").value || "");
       if (cgptPromptMode === "per_batch") {
         const bNo = cgptNextBatchNo++;
@@ -6375,10 +6384,9 @@ async function pickCgptImages() {
         });
       }
       const outEl = document.getElementById("cgptOutFolder");
-      if (outEl && !outEl.value.trim()) {
-        const sep = r.paths[0].includes("\\") ? "\\" : "/";
-        const dir = r.paths[0].replace(/[\\/][^\\/]+$/, "") || "/";
-        outEl.value = dir + sep + "chatgpt_anh_xong";
+      if (outEl && (wasEmpty || !outEl.value.trim() || !cgptCustomOutDir)) {
+        outEl.value = _cgptSubfolderForImagePath(cgptImages[0].path);
+        cgptCustomOutDir = false;
       }
       if (cgptPromptMode === "rotate") _applyCgptRotateToDraftRows(false);
       updateCgptModeHintAndBatches();
@@ -6395,7 +6403,10 @@ async function pickCgptImageFolder() {
         try { await api("/api/cgpt/clear", {}); } catch (e) {}
         cgptHasServerSession = false;
         cgptTableKey = "";
+        cgptImages = [];
+        cgptCustomOutDir = false;
       }
+      const wasEmpty = (cgptImages.length === 0);
       const res = await api("/api/cgpt/scan_images", { folder: r.path });
       const imgs = res.images || [];
       if (!imgs.length) return alert("Không tìm thấy file ảnh nào trong thư mục này.");
@@ -6411,9 +6422,10 @@ async function pickCgptImageFolder() {
       }
       if (cgptPromptMode === "rotate") _applyCgptRotateToDraftRows(false);
       const outEl = document.getElementById("cgptOutFolder");
-      if (outEl && (cgptPromptMode !== "per_batch" || !outEl.value.trim())) {
+      if (outEl && (wasEmpty || cgptPromptMode !== "per_batch" || !outEl.value.trim())) {
         const sep = r.path.includes("\\") ? "\\" : "/";
         outEl.value = r.path.replace(/[\\/]+$/, "") + sep + "chatgpt_anh_xong";
+        cgptCustomOutDir = false;
       }
       updateCgptModeHintAndBatches();
       renderCgptImages();
@@ -6421,7 +6433,7 @@ async function pickCgptImageFolder() {
   } catch (e) { alert(e.message); }
 }
 
-function clearCgptImages() { cgptImages = []; cgptTableKey = ""; cgptNextBatchNo = 1; cgptEditBatchNo = 0; updateCgptModeHintAndBatches(); renderCgptImages(); }
+function clearCgptImages() { cgptImages = []; cgptTableKey = ""; cgptNextBatchNo = 1; cgptEditBatchNo = 0; cgptCustomOutDir = false; const oe = document.getElementById("cgptOutFolder"); if (oe) oe.value = ""; updateCgptModeHintAndBatches(); renderCgptImages(); }
 function removeCgptImage(idx) { cgptImages.splice(idx, 1); if (cgptPromptMode === "rotate") _applyCgptRotateToDraftRows(false); updateCgptModeHintAndBatches(); renderCgptImages(); }
 
 function renderCgptImages() {
@@ -6468,7 +6480,7 @@ function renderCgptImages() {
 async function browseCgptOutFolder() {
   try {
     const r = await api("/api/pick_folder", { prompt: "Chọn thư mục lưu ảnh ChatGPT tạo xong" });
-    if (r.path) document.getElementById("cgptOutFolder").value = r.path;
+    if (r.path) { document.getElementById("cgptOutFolder").value = r.path; cgptCustomOutDir = true; }
   } catch (e) { alert(e.message); }
 }
 
@@ -6819,6 +6831,8 @@ async function clearCgptDoneRows() {
 
 function _resetCgptUiToEmpty() {
   cgptImages = [];
+  cgptCustomOutDir = false;
+  const oe = document.getElementById("cgptOutFolder"); if (oe) oe.value = "";
   cgptTableKey = "";
   cgptHasServerSession = false;
   cgptLastSucceeded = 0;

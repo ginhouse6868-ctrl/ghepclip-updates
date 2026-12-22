@@ -42,7 +42,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.54"
+APP_VERSION = "9.55"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -1276,7 +1276,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.54</span>
+      <span class="sv-ver" id="appVerBadge">v9.55</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -1508,7 +1508,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <select id="cgptDelaySec"><option value="6">Nghỉ: 6s</option><option value="10" selected>Nghỉ: 10s</option><option value="15">Nghỉ: 15s</option><option value="25">Nghỉ: 25s</option></select>
             <select id="cgptNewChatEvery"><option value="5">Chat mới: 5 tấm</option><option value="8" selected>Chat mới: 8 tấm</option><option value="12">Chat mới: 12 tấm</option><option value="0">1 đoạn chat</option></select>
             <div class="row" style="gap:4px; flex-wrap:nowrap;">
-              <input id="cgptOutFolder" type="text" placeholder="Lưu: <thư mục ảnh>\chatgpt_anh_xong" style="width:210px;" />
+              <input id="cgptOutFolder" type="text" oninput="cgptCustomOutDir=true" placeholder="Lưu: <thư mục ảnh>\chatgpt_anh_xong" style="width:210px;" />
               <button class="small" onclick="browseCgptOutFolder()">📂</button>
             </div>
             <button id="startCgptBtn" class="sv-cta-inline" onclick="startCgptBatch()">▶ Bắt đầu tạo ảnh</button>
@@ -3292,11 +3292,13 @@ async function onToggleWorkerHide(service, hidden) {
   try { localStorage.setItem("ghepclip_hide_" + service, hidden ? "1" : "0"); await api("/api/worker_window/visibility", { service, hidden }); } catch (e) {}
 }
 async function openCgptExtFolder() { try { await api("/api/cgpt/open_ext_folder", {}); } catch (e) { alert(e.message); } }
+let cgptCustomOutDir = false;
 async function pickCgptImages() {
   try {
     const r = await api("/api/cgpt/pick_images", { prompt: "Chọn nhiều ảnh sản phẩm" });
     if (r.paths && r.paths.length) {
-      if (cgptHasServerSession) { try { await api("/api/cgpt/clear", {}); } catch (e) {} cgptHasServerSession = false; cgptTableKey = ""; }
+      if (cgptHasServerSession) { try { await api("/api/cgpt/clear", {}); } catch (e) {} cgptHasServerSession = false; cgptTableKey = ""; cgptImages = []; cgptCustomOutDir = false; }
+      const wasEmpty = (cgptImages.length === 0);
       const shared = (document.getElementById("cgptPrompt").value || "");
       if (cgptPromptMode === "per_batch") {
         const bNo = cgptNextBatchNo++; cgptEditBatchNo = 0;
@@ -3306,7 +3308,7 @@ async function pickCgptImages() {
         r.paths.forEach(p => { if (!seen.has(p)) { const name = baseName(p); cgptImages.push({ path: p, name, stem: name.replace(/\.[^.]+$/, ""), prompt: cgptPromptMode === "per_image" ? "" : shared, batch_no: 0, _customPrompt: cgptPromptMode === "per_image" }); } });
       }
       const outEl = document.getElementById("cgptOutFolder");
-      if (outEl && !outEl.value.trim()) outEl.value = joinPath(dirName(r.paths[0]), "chatgpt_anh_xong");
+      if (outEl && (wasEmpty || !outEl.value.trim() || !cgptCustomOutDir)) { outEl.value = joinPath(dirName(cgptImages[0].path), "chatgpt_anh_xong"); cgptCustomOutDir = false; }
       if (cgptPromptMode === "rotate") _applyCgptRotateToDraftRows(false);
       updateCgptModeHintAndBatches(); renderCgptImages();
     }
@@ -3316,7 +3318,8 @@ async function pickCgptImageFolder() {
   try {
     const r = await api("/api/pick_folder", { prompt: "Chọn thư mục chứa ảnh sản phẩm" });
     if (r.path) {
-      if (cgptHasServerSession) { try { await api("/api/cgpt/clear", {}); } catch (e) {} cgptHasServerSession = false; cgptTableKey = ""; }
+      if (cgptHasServerSession) { try { await api("/api/cgpt/clear", {}); } catch (e) {} cgptHasServerSession = false; cgptTableKey = ""; cgptImages = []; cgptCustomOutDir = false; }
+      const wasEmpty = (cgptImages.length === 0);
       const res = await api("/api/cgpt/scan_images", { folder: r.path });
       const imgs = res.images || [];
       if (!imgs.length) return alert("Không tìm thấy file ảnh nào trong thư mục này.");
@@ -3329,12 +3332,12 @@ async function pickCgptImageFolder() {
       }
       if (cgptPromptMode === "rotate") _applyCgptRotateToDraftRows(false);
       const outEl = document.getElementById("cgptOutFolder");
-      if (outEl && (cgptPromptMode !== "per_batch" || !outEl.value.trim())) outEl.value = joinPath(r.path, "chatgpt_anh_xong");
+      if (outEl && (wasEmpty || cgptPromptMode !== "per_batch" || !outEl.value.trim())) { outEl.value = joinPath(r.path, "chatgpt_anh_xong"); cgptCustomOutDir = false; }
       updateCgptModeHintAndBatches(); renderCgptImages();
     }
   } catch (e) { alert(e.message); }
 }
-function clearCgptImages() { cgptImages = []; cgptTableKey = ""; cgptNextBatchNo = 1; cgptEditBatchNo = 0; updateCgptModeHintAndBatches(); renderCgptImages(); }
+function clearCgptImages() { cgptImages = []; cgptTableKey = ""; cgptNextBatchNo = 1; cgptEditBatchNo = 0; cgptCustomOutDir = false; const oe = document.getElementById("cgptOutFolder"); if (oe) oe.value = ""; updateCgptModeHintAndBatches(); renderCgptImages(); }
 function removeCgptImage(idx) { cgptImages.splice(idx, 1); if (cgptPromptMode === "rotate") _applyCgptRotateToDraftRows(false); updateCgptModeHintAndBatches(); renderCgptImages(); }
 function renderCgptImages() {
   const tbody = document.getElementById("cgptTableBody"), pill = document.getElementById("cgptImgCount"), btn = document.getElementById("startCgptBtn");
@@ -3350,7 +3353,7 @@ function renderCgptImages() {
   if (!tbody) return;
   tbody.innerHTML = cgptImages.map((img, i) => `<tr><td class="qt-idx">${i+1}</td><td><img class="qt-thumb" loading="lazy" src="/api/image?path=${encodeURIComponent(img.path)}" alt="" onclick="previewFullImage('${encodeURIComponent(img.path)}','${encodeURIComponent(img.name)}')" /></td><td><div class="qt-fname" title="${escapeHtml(img.name)}">${escapeHtml(img.name)}</div><div class="qt-sub">Ảnh gốc #${i+1}</div>${_batchBadgeHtml(img.batch_no, img.rotate_slot)}</td><td><textarea id="cgptRowPrompt_${i}" class="qt-prompt" rows="3" oninput="onCgptDraftPromptChange(${i}, this.value)">${escapeHtml(img.prompt || "")}</textarea></td><td><span class="qt-status-pill st-pending">⏳ Chờ chạy</span></td><td style="color:var(--muted); font-size:11px;">Chưa tạo</td><td><div class="qt-act-btns"><button class="qt-act-btn del" onclick="removeCgptImage(${i})">✕</button></div></td></tr>`).join("");
 }
-async function browseCgptOutFolder() { try { const r = await api("/api/pick_folder", { prompt: "Chọn thư mục lưu ảnh ChatGPT" }); if (r.path) document.getElementById("cgptOutFolder").value = r.path; } catch (e) { alert(e.message); } }
+async function browseCgptOutFolder() { try { const r = await api("/api/pick_folder", { prompt: "Chọn thư mục lưu ảnh ChatGPT" }); if (r.path) { document.getElementById("cgptOutFolder").value = r.path; cgptCustomOutDir = true; } } catch (e) { alert(e.message); } }
 async function startCgptBatch() {
   if (!cgptImages.length) return alert("Hãy bấm + Chọn ảnh hoặc + Chọn thư mục trước.");
   if (cgptPromptMode === "rotate") { cgptRotateRaw = document.getElementById("cgptPrompt").value || ""; _saveRotateRaw("ghepclip_cgpt_rotate_raw", cgptRotateRaw); _applyCgptRotateToDraftRows(false); }
@@ -3483,7 +3486,7 @@ async function cancelCgptBatch() { try { await api("/api/cgpt/cancel", {}); poll
 async function retryCgptFailed() { try { await api("/api/cgpt/retry_failed", {}); startCgptStatusPolling(); } catch (e) { alert(e.message); } }
 async function clearCgptDoneRows() { try { const s = await api("/api/cgpt/clear_done", {}); cgptTableKey = ""; if (!s.total) _resetCgptUiToEmpty(); else pollCgptStatus(); } catch (e) { alert(e.message); } }
 function _resetCgptUiToEmpty() {
-  cgptImages = []; cgptTableKey = ""; cgptHasServerSession = false; cgptLastSucceeded = 0; cgptNextBatchNo = 1; cgptEditBatchNo = 0; updateCgptModeHintAndBatches(); renderCgptImages();
+  cgptImages = []; cgptCustomOutDir = false; const oe = document.getElementById("cgptOutFolder"); if (oe) oe.value = ""; cgptTableKey = ""; cgptHasServerSession = false; cgptLastSucceeded = 0; cgptNextBatchNo = 1; cgptEditBatchNo = 0; updateCgptModeHintAndBatches(); renderCgptImages();
   const pf = document.getElementById("cgptProgFill"); if (pf) pf.style.width = "0%";
   const pt = document.getElementById("cgptProgTitle"); if (pt) pt.textContent = "Sẵn sàng";
   const ps = document.getElementById("cgptProgSub"); if (ps) ps.textContent = "";

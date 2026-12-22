@@ -1,12 +1,12 @@
 {
-  "version": "9.54",
-  "updated_at": "2026-12-22 20:59:10",
-  "notes": "Đồng bộ toàn bộ câu lệnh mới của cả 4 gói mẫu (📦 Đồ bộ 6 cặp, Đồ ngủ 6 cặp, Áo lẻ 3 cặp, Đầm tiệc 2 cặp) sang sẵn cho cả bản Windows và Mac.",
+  "version": "9.55",
+  "updated_at": "2026-12-22 21:43:31",
+  "notes": "Tab Tạo Ảnh AI: khi bấm '+ Chọn ảnh' hoặc '+ Chọn thư mục' ở mẻ mới, luôn tự động đổi nơi lưu về đúng thư mục con '<thư mục ảnh tải lên>/chatgpt_anh_xong' (không còn giữ nhầm đường dẫn của mẻ cũ).",
   "files": [
     {
       "name": "app.py",
-      "size": 394268,
-      "sha256": "e1c4a85b14a02441b64137adb869d436f224f64e242d84f2bdd932ce2ed01f0a"
+      "size": 394864,
+      "sha256": "679c0c5bae953b62c1551766847c5d21fbb09a1ce4a8d58248ecc8febd0350c5"
     },
     {
       "name": "merger.py",
