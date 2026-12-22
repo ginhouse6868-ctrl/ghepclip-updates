@@ -1,12 +1,12 @@
 {
-  "version": "9.51",
-  "updated_at": "2026-12-22 18:25:03",
-  "notes": "Tab Tạo Video Grok: bấm 📦 Đồ bộ 2 clip / Đồ ngủ 2 clip sẽ mở bảng popup — xem, sửa trực tiếp từng cặp Prompt (Clip 1 / Clip 2), thêm cặp, nhân bản, xoá, đổi thứ tự, đếm ký tự từng ô; bấm ✅ Lưu & dùng gói này hoặc ↺ Về câu lệnh gốc.",
+  "version": "9.52",
+  "updated_at": "2026-12-22 18:54:59",
+  "notes": "Tab Tạo Video Grok: thêm 2 gói mẫu 📦 Áo lẻ 2 clip và 📦 Đầm tiệc 2 clip (bấm mở popup tự điền / thêm bớt từng cặp Clip 1 + Clip 2, lưu lại dùng lâu dài y hệt Đồ bộ & Đồ ngủ).",
   "files": [
     {
       "name": "app.py",
-      "size": 349111,
-      "sha256": "f892c9cb706e476ff645af42bb33d4015da77f30a3ce059fa1e292795e2767b5"
+      "size": 349553,
+      "sha256": "80360f7fb9c371b9f5101c78a31e74d8cc309fef4c1295eb1ca8207400e6cd6a"
     },
     {
       "name": "merger.py",

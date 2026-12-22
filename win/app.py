@@ -42,7 +42,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.51"
+APP_VERSION = "9.52"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -1276,7 +1276,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.51</span>
+      <span class="sv-ver" id="appVerBadge">v9.52</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3810,6 +3810,8 @@ const _DONGU_CLOSERS = [
 const BUILTIN_TELE_PROMPT_PACKS = [
   { name: "Đồ bộ 2 clip (5 cặp • 1 lần up)", clipsPerImg: 2, duration: "15s", quality: "720p", mode: "rotate", text: _DOBO_OPENERS.flatMap((op, i) => [op, _DOBO_CLOSERS[i]]).join("\n\n") },
   { name: "Đồ ngủ 2 clip (5 cặp • 1 lần up)", clipsPerImg: 2, duration: "15s", quality: "720p", mode: "rotate", text: _DONGU_OPENERS.flatMap((op, i) => [op, _DONGU_CLOSERS[i]]).join("\n\n") },
+  { name: "Áo lẻ 2 clip (0 cặp • 1 lần up)", clipsPerImg: 2, duration: "15s", quality: "720p", mode: "rotate", text: "" },
+  { name: "Đầm tiệc 2 clip (0 cặp • 1 lần up)", clipsPerImg: 2, duration: "15s", quality: "720p", mode: "rotate", text: "" },
 ];
 function _telePackOverrideKey(idx) { return "ghepclip_tele_pack_override_" + idx; }
 function _isTelePackEdited(idx) {
@@ -3847,6 +3849,7 @@ function _splitPrompts(txt) {
 let _packEdIdx = -1;
 let _packEdRoot = null;
 function _peClipLabel(per, c) {
+  if (per === 2 && _packEdIdx >= 2) return c === 0 ? "🎬 Clip 1 (mở đầu)" : "🎬 Clip 2 (kết / chốt đơn)";
   if (per === 2) return c === 0 ? "🎬 Clip 1 — đi tới, vuốt áo trên móc" : "🎬 Clip 2 — đứng toàn thân → cận, ôm áo";
   return `🎬 Clip ${c + 1}`;
 }
@@ -3956,6 +3959,7 @@ function openTelePackEditor(idx) {
       renderTeleSavedPrompts();
       const base = _splitPrompts(pack.text), g2 = [];
       for (let i = 0; i < base.length; i += per) g2.push(base.slice(i, i + per));
+      if (!g2.length) g2.push(Array(per).fill(""));
       return _peRender(g2, per);
     }
     if (act === "save" || act === "use") {
