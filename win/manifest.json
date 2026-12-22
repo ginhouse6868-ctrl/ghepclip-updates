@@ -1,12 +1,12 @@
 {
-  "version": "9.55",
-  "updated_at": "2026-12-22 21:43:31",
-  "notes": "Tab Tạo Ảnh AI: khi bấm '+ Chọn ảnh' hoặc '+ Chọn thư mục' ở mẻ mới, luôn tự động đổi nơi lưu về đúng thư mục con '<thư mục ảnh tải lên>/chatgpt_anh_xong' (không còn giữ nhầm đường dẫn của mẻ cũ).",
+  "version": "9.56",
+  "updated_at": "2026-12-22 22:02:52",
+  "notes": "Tab Tạo Video Grok: chạy chung nhiều loại (Đồ bộ + Đồ ngủ + Áo lẻ + Đầm tiệc) trong cùng 1 mẻ — bấm '🔀 Đổi loại từ #X ↓' ngay tại dòng muốn tách (ví dụ từ dòng #35 trở xuống đổi sang Đồ ngủ, các dòng trên giữ nguyên Đồ bộ), hoặc bấm '📁 Nối thêm thư mục / ➕ Nối thêm ảnh' ngay trong popup từng gói.",
   "files": [
     {
       "name": "app.py",
-      "size": 394864,
-      "sha256": "679c0c5bae953b62c1551766847c5d21fbb09a1ce4a8d58248ecc8febd0350c5"
+      "size": 403728,
+      "sha256": "770307a916fa4c26a29f0f481236fd33510ff726eb52b4096dbe86ea054aa033"
     },
     {
       "name": "merger.py",

@@ -42,7 +42,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.55"
+APP_VERSION = "9.56"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -1276,7 +1276,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.55</span>
+      <span class="sv-ver" id="appVerBadge">v9.56</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3532,10 +3532,142 @@ function _shortDisplayStem(fname, fallbackIdx) {
   }
   return `anh_${String(fallbackIdx).padStart(2, "0")}`;
 }
+let teleActivePackIdx = -1;
+function _shortPackLabel(idx) {
+  const p = BUILTIN_TELE_PROMPT_PACKS[idx];
+  if (!p) return "";
+  return String(p.name || "").replace(/\s*2\s*clip.*$/i, "").replace(/\s*\(.*$/, "").trim();
+}
+function _packBadgeHtml(packIdx, packSlot, batchNo, rotSlot) {
+  if (typeof packIdx === "number" && packIdx >= 0 && BUILTIN_TELE_PROMPT_PACKS[packIdx]) {
+    const cls = "qt-batch-" + ((packIdx % 4) + 1);
+    const lbl = _shortPackLabel(packIdx);
+    return `<span class="qt-batch-tag ${cls}">📦 ${escapeHtml(lbl)}${packSlot > 0 ? " • P" + packSlot : ""}</span>`;
+  }
+  return _batchBadgeHtml(batchNo, rotSlot);
+}
+function _rowPackSwitcherHtml(r) {
+  if (r.clipIdx !== 0 || teleHasServerSession) return "";
+  const rowNo = r.flatIdx + 1;
+  const opts = BUILTIN_TELE_PROMPT_PACKS.map((p, idx) => {
+    const lbl = _shortPackLabel(idx);
+    return `<option value="from:${idx}">📦 ${escapeHtml(lbl)} (từ dòng #${rowNo} ↓)</option>`;
+  }).join("") + `<optgroup label="Chỉ đổi riêng 1 ảnh này">` + BUILTIN_TELE_PROMPT_PACKS.map((p, idx) => {
+    const lbl = _shortPackLabel(idx);
+    return `<option value="one:${idx}">🎯 Chỉ Ảnh #${r.imgIdx + 1} → ${escapeHtml(lbl)}</option>`;
+  }).join("") + `</optgroup>`;
+  return `<div style="margin-top:4px;"><select onchange="assignTelePackAtRow(${r.imgIdx}, this.value); this.value='';" style="padding:2px 6px; font-size:10.5px; max-width:175px; border-radius:6px; background:rgba(15,23,42,0.85); color:#93c5fd; border:1px solid rgba(147,197,253,0.3); cursor:pointer;" title="Tách / đổi gói Prompt từ dòng #${rowNo} trở xuống (các dòng phía trên giữ nguyên!)"><option value="">🔀 Đổi loại từ #${rowNo} ↓</option>${opts}</select></div>`;
+}
+function assignTelePackAtRow(startImgIdx, rawVal) {
+  if (!rawVal) return;
+  const [scope, idxStr] = String(rawVal).split(":");
+  const packIdx = Number(idxStr);
+  if (isNaN(packIdx) || !BUILTIN_TELE_PROMPT_PACKS[packIdx]) return;
+  const list = _splitPrompts(_getTelePackText(packIdx));
+  if (!list.length) {
+    alert(`Gói "${_shortPackLabel(packIdx)}" chưa có câu lệnh nào — hãy bấm nút gói ở trên để điền câu lệnh trước!`);
+    return;
+  }
+  const p = BUILTIN_TELE_PROMPT_PACKS[packIdx];
+  if (p.clipsPerImg) {
+    const sel = document.getElementById("teleClipsPerImg");
+    if (sel) sel.value = String(p.clipsPerImg);
+  }
+  if (telePromptMode !== "rotate") setTelePromptMode("rotate");
+  const endIdx = scope === "one" ? Math.min(teleImages.length, startImgIdx + 1) : teleImages.length;
+  for (let i = startImgIdx; i < endIdx; i++) {
+    teleImages[i].packIdx = packIdx;
+    teleImages[i].clipCustom = [];
+    teleImages[i]._customPrompt = false;
+  }
+  updateTeleModeHintAndBatches();
+  renderTeleImages();
+}
+function _saveCurrentPopupEditsToPack(idx) {
+  const pack = BUILTIN_TELE_PROMPT_PACKS[idx];
+  if (!pack || !_packEdRoot) return true;
+  const per = Math.max(1, Number(pack.clipsPerImg) || 2);
+  const cur = _peCollect();
+  for (let g = 0; g < cur.length; g++) {
+    for (let c = 0; c < per; c++) {
+      if (!cur[g][c]) {
+        alert(`Cặp ${g + 1} còn trống ${_peClipLabel(per, c).replace("🎬 ", "")} — điền vào hoặc xoá cặp đó trước.`);
+        return false;
+      }
+    }
+  }
+  const text = cur.flat().join("\n\n");
+  try {
+    if (text === String(pack.text || "").trim()) localStorage.removeItem(_telePackOverrideKey(idx));
+    else localStorage.setItem(_telePackOverrideKey(idx), text);
+  } catch (e) {}
+  renderTeleSavedPrompts();
+  return true;
+}
+function _activatePackSettingsOnly(idx) {
+  const pack = BUILTIN_TELE_PROMPT_PACKS[idx];
+  if (!pack) return;
+  teleActivePackIdx = idx;
+  if (pack.clipsPerImg) { const sel = document.getElementById("teleClipsPerImg"); if (sel) sel.value = String(pack.clipsPerImg); }
+  if (pack.duration) { const durSel = document.getElementById("teleDuration"); if (durSel && Array.from(durSel.options).some(o => o.value === pack.duration)) durSel.value = pack.duration; }
+  if (pack.quality) { const qSel = document.getElementById("teleQuality"); if (qSel && Array.from(qSel.options).some(o => o.value === pack.quality)) qSel.value = pack.quality; }
+  onChangeTeleVideoOpts();
+  if (telePromptMode !== "rotate") setTelePromptMode("rotate");
+  const box = document.getElementById("telePrompt");
+  if (box && !teleImages.length) {
+    box.value = _getTelePackText(idx);
+    teleRotateRaw = box.value;
+    _saveRotateRaw("ghepclip_tele_rotate_raw", teleRotateRaw);
+    updateTelePromptCounter();
+  }
+}
+async function appendTeleImagesForPack(idx) {
+  if (!_saveCurrentPopupEditsToPack(idx)) return;
+  if (!(await _confirmDropTeleSession())) return;
+  closeTelePackEditor();
+  try {
+    const lbl = _shortPackLabel(idx);
+    const r = await api("/api/cgpt/pick_images", { prompt: `Chọn ảnh cho gói "${lbl}" (nối tiếp vào danh sách)` });
+    if (!r.paths || !r.paths.length) return;
+    if (teleHasServerSession) { try { await api("/api/tele_web/clear", {}); } catch (e) {} teleHasServerSession = false; teleTableKey = ""; teleImages = []; }
+    _activatePackSettingsOnly(idx);
+    for (const p of r.paths) {
+      teleImages.push({ path: p, name: p.split(/[\\/]/).pop() || p, prompt: "", batch_no: 0, _customPrompt: false, packIdx: idx });
+    }
+    const outEl = document.getElementById("teleOutFolder");
+    if (outEl && !outEl.value.trim() && defaultTeleOutDir) outEl.value = defaultTeleOutDir;
+    updateTeleModeHintAndBatches();
+    renderTeleImages();
+  } catch (e) { alert(e.message); }
+}
+async function appendTeleFolderForPack(idx) {
+  if (!_saveCurrentPopupEditsToPack(idx)) return;
+  if (!(await _confirmDropTeleSession())) return;
+  closeTelePackEditor();
+  try {
+    const lbl = _shortPackLabel(idx);
+    const r = await api("/api/pick_folder", { prompt: `Chọn thư mục ảnh cho gói "${lbl}" (nối tiếp vào danh sách)` });
+    if (!r.path) return;
+    if (teleHasServerSession) { try { await api("/api/tele_web/clear", {}); } catch (e) {} teleHasServerSession = false; teleTableKey = ""; teleImages = []; }
+    const res = await api("/api/cgpt/scan_images", { folder: r.path });
+    if (!res.images || !res.images.length) return alert("Không tìm thấy file ảnh nào trong thư mục này.");
+    _activatePackSettingsOnly(idx);
+    res.images.forEach(x => {
+      teleImages.push({ path: x.path, name: x.name, prompt: "", batch_no: 0, _customPrompt: false, packIdx: idx });
+    });
+    const outEl = document.getElementById("teleOutFolder");
+    if (outEl && !outEl.value.trim() && defaultTeleOutDir) outEl.value = defaultTeleOutDir;
+    updateTeleModeHintAndBatches();
+    renderTeleImages();
+  } catch (e) { alert(e.message); }
+}
 function _buildTeleDraftRows() {
   const mult = _getTeleClipsPerImg();
   const rotList = telePromptMode === "rotate" ? _getTeleRotateList() : [];
   const rotLen = rotList.length;
+  const packLists = BUILTIN_TELE_PROMPT_PACKS.map((_, idx) => _splitPrompts(_getTelePackText(idx)));
+  const packOffsets = {};
+  let unpakOffset = 0;
   const rows = [];
   let flatIdx = 0;
   let shortSeq = 1;
@@ -3546,20 +3678,31 @@ function _buildTeleDraftRows() {
     const rawStem = (im.name || "").replace(/\.[^.]+$/, "");
     const stem = _shortDisplayStem(im.name, shortSeq);
     if (stem !== rawStem) shortSeq++;
+    const pIdx = (typeof im.packIdx === "number" && im.packIdx >= 0 && packLists[im.packIdx] && packLists[im.packIdx].length) ? im.packIdx : -1;
     for (let k = 0; k < mult; k++) {
       let pText = "";
       let rotSlot = 0;
-      if (telePromptMode === "rotate" && rotLen) {
-        rotSlot = (flatIdx % rotLen) + 1;
+      let packSlot = 0;
+      if (pIdx >= 0) {
+        const pList = packLists[pIdx];
+        const off = packOffsets[pIdx] || 0;
+        packOffsets[pIdx] = off + 1;
+        packSlot = (off % pList.length) + 1;
+        rotSlot = packSlot;
         if (im.clipCustom[k] && typeof im.clipPrompts[k] === "string") pText = im.clipPrompts[k];
-        else { pText = rotList[flatIdx % rotLen]; im.clipPrompts[k] = pText; }
+        else { pText = pList[off % pList.length]; im.clipPrompts[k] = pText; }
+      } else if (telePromptMode === "rotate" && rotLen) {
+        const off = unpakOffset++;
+        rotSlot = (off % rotLen) + 1;
+        if (im.clipCustom[k] && typeof im.clipPrompts[k] === "string") pText = im.clipPrompts[k];
+        else { pText = rotList[off % rotLen]; im.clipPrompts[k] = pText; }
       } else {
         if (typeof im.clipPrompts[k] === "string" && (im.clipCustom[k] || k === 0 || im.clipPrompts[k])) pText = im.clipPrompts[k];
         else { pText = im.prompt || ""; im.clipPrompts[k] = pText; }
       }
       if (k === 0) { im.prompt = pText; im.rotate_slot = rotSlot; }
       const outPreview = `${stem} (${k + 1}).mp4`;
-      rows.push({ flatIdx, imgIdx: i, clipIdx: k, mult, img: im, prompt: pText, rotate_slot: rotSlot, batch_no: im.batch_no || 0, outPreview });
+      rows.push({ flatIdx, imgIdx: i, clipIdx: k, mult, img: im, prompt: pText, rotate_slot: rotSlot, packIdx: pIdx, packSlot, batch_no: im.batch_no || 0, outPreview });
       flatIdx++;
     }
   }
@@ -3733,6 +3876,7 @@ async function onToggleTeleHeadless(hidden) {
 function loadTelePromptLocal() { try { const s = localStorage.getItem("ghepclip_tele_prompt"); const b = document.getElementById("telePrompt"); if (s && b && !b.value) b.value = s; const sh = localStorage.getItem("ghepclip_tele_headless"), hc = document.getElementById("teleHideChrome"); if (hc && sh !== null) hc.checked = (sh === "1"); } catch (e) {} updateTelePromptCounter(); renderTeleSavedPrompts(); setTelePromptMode(telePromptMode); try { const savedBp = localStorage.getItem("ghepclip_tele_bot_profile"); const bpEl = document.getElementById("teleBotProfile"); if (savedBp && bpEl && TELE_BOT_SPECS[savedBp]) bpEl.value = savedBp; } catch (e) {} onChangeTeleBotProfile(true); try { const o = JSON.parse(localStorage.getItem("ghepclip_tele_video_opts") || "null"); if (o && typeof o === "object") { const arEl = document.getElementById("teleAspectRatio"), durEl = document.getElementById("teleDuration"), qEl = document.getElementById("teleQuality"); if (arEl && o.aspect_ratio && Array.from(arEl.options).some(x => x.value === o.aspect_ratio)) arEl.value = o.aspect_ratio; if (durEl && o.duration && Array.from(durEl.options).some(x => x.value === o.duration)) durEl.value = o.duration; if (qEl && o.quality && Array.from(qEl.options).some(x => x.value === o.quality)) qEl.value = o.quality; } } catch (e) {} }
 function saveTelePromptLocal() { try { const b = document.getElementById("telePrompt"); if (b) localStorage.setItem("ghepclip_tele_prompt", b.value || ""); } catch (e) {} updateTelePromptCounter(); }
 function onTeleSharedPromptInput() {
+  if (teleActivePackIdx >= 0) { teleImages.forEach(im => { if (im.packIdx === teleActivePackIdx) im.packIdx = -1; }); teleActivePackIdx = -1; }
   const shared = (document.getElementById("telePrompt").value || "");
   if (telePromptMode === "rotate") { teleRotateRaw = shared; _saveRotateRaw("ghepclip_tele_rotate_raw", teleRotateRaw); updateTelePromptCounter(); _applyTeleRotateToDraftRows(false); updateTeleModeHintAndBatches(); return; }
   saveTelePromptLocal();
@@ -3760,7 +3904,7 @@ function applyTeleSharedPromptToAllRows() {
   if (telePromptMode === "rotate" && !teleHasServerSession) {
     teleRotateRaw = document.getElementById("telePrompt").value || ""; _saveRotateRaw("ghepclip_tele_rotate_raw", teleRotateRaw);
     if (!_getTeleRotateList().length) { alert("Hãy dán các Prompt luân phiên (cách nhau 1 dòng trống) vào ô phía trên trước."); return; }
-    teleImages.forEach(im => { im._customPrompt = false; im.clipCustom = []; });
+    teleActivePackIdx = -1; teleImages.forEach(im => { im.packIdx = -1; im._customPrompt = false; im.clipCustom = []; });
     _applyTeleRotateToDraftRows(true);
     return;
   }
@@ -3925,9 +4069,11 @@ function openTelePackEditor(idx) {
           <button class="small soft-warm" data-pe-act="reset" title="Bỏ hết chỉnh sửa, quay về câu lệnh gốc ban đầu">↺ Về câu lệnh gốc</button>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="small soft-matcha" onclick="appendTeleImagesForPack(${idx})" title="Lưu &amp; chọn ảnh nối tiếp vào danh sách đang có bằng riêng gói này (chạy chung nhiều loại 1 đêm!)">➕ Nối thêm ảnh</button>
+          <button class="small soft-matcha" onclick="appendTeleFolderForPack(${idx})" title="Lưu &amp; chọn nguyên thư mục ảnh nối tiếp vào danh sách đang có bằng riêng gói này (chạy chung Đồ bộ + Đồ ngủ + Áo lẻ 1 đêm!)">📁 Nối thêm thư mục</button>
           <button class="small" data-pe-act="close">Huỷ</button>
-          <button class="small soft-matcha" data-pe-act="save" title="Lưu lại, chưa nạp vào ô Prompt">💾 Lưu</button>
-          <button class="sv-cta-inline" data-pe-act="use" style="padding:6px 14px;" title="Lưu + bật ×${per} clip/ảnh, ${pack.duration || "15s"}, ${pack.quality || "720p"}, Luân phiên và nạp vào ô Prompt">✅ Lưu &amp; dùng gói này</button>
+          <button class="small soft-matcha" data-pe-act="save" title="Lưu lại câu lệnh">💾 Lưu</button>
+          <button class="sv-cta-inline" data-pe-act="use" style="padding:6px 14px;" title="Lưu + áp gói này cho toàn bộ danh sách">✅ Lưu &amp; dùng gói này</button>
         </div>
       </div>
     </div>`;
@@ -3993,9 +4139,13 @@ function applyBuiltinTelePack(i) {
   if (p.quality) { const qSel = document.getElementById("teleQuality"); if (qSel && Array.from(qSel.options).some(o => o.value === p.quality)) qSel.value = p.quality; }
   onChangeTeleVideoOpts();
   if (p.mode === "rotate" && telePromptMode !== "rotate") setTelePromptMode("rotate");
-  teleImages.forEach(im => { im.clipCustom = []; im._customPrompt = false; });
+  const hasOtherPack = teleImages.some(im => typeof im.packIdx === "number" && im.packIdx >= 0 && im.packIdx !== i);
+  if (hasOtherPack && !confirm(`Danh sách đang trộn nhiều loại gói khác nhau.\n\nBấm OK để đổi TẤT CẢ ${teleImages.length} ảnh sang "${_shortPackLabel(i)}", hoặc bấm Huỷ để giữ nguyên các loại đã chia ở dưới.`)) return;
+  teleActivePackIdx = i;
   const box = document.getElementById("telePrompt"); if (box) box.value = _getTelePackText(i);
-  onTeleSharedPromptInput(); renderTeleImages();
+  teleRotateRaw = box ? box.value : ""; _saveRotateRaw("ghepclip_tele_rotate_raw", teleRotateRaw); updateTelePromptCounter();
+  teleImages.forEach(im => { im.packIdx = i; im.clipCustom = []; im._customPrompt = false; });
+  updateTeleModeHintAndBatches(); renderTeleImages();
 }
 function getTeleSavedPrompts() { try { return JSON.parse(localStorage.getItem(TELE_PROMPTS_KEY) || "[]") || []; } catch (e) { return []; } }
 function saveCurrentTelePromptPreset() {
@@ -4077,7 +4227,7 @@ function renderTeleImages() {
   tbody.innerHTML = rows.map(r => {
     const img = r.img;
     const clipTag = r.mult > 1 ? `<span style="display:inline-block; padding:1px 6px; border-radius:999px; font-size:10.5px; font-weight:700; margin-left:4px; background:${r.clipIdx === 0 ? 'rgba(52,211,153,0.16); color:#6ee7b7; border:1px solid rgba(52,211,153,0.35)' : 'rgba(251,191,36,0.16); color:#fcd34d; border:1px solid rgba(251,191,36,0.35)'};">Clip ${r.clipIdx + 1}/${r.mult}</span>` : "";
-    return `<tr><td class="qt-idx">${r.flatIdx + 1}</td><td><img class="qt-thumb" loading="lazy" src="/api/image?path=${encodeURIComponent(img.path)}" alt="" onclick="previewFullImage('${encodeURIComponent(img.path)}','${encodeURIComponent(img.name)}')" /></td><td><div class="qt-fname" title="${escapeHtml(img.name)}">${escapeHtml(img.name)}</div><div class="qt-sub">Ảnh #${r.imgIdx + 1}${clipTag}</div>${r.mult > 1 ? `<div class="qt-sub" style="opacity:0.78; font-size:11px;">→ ${escapeHtml(r.outPreview)}</div>` : ""}${_batchBadgeHtml(r.batch_no, r.rotate_slot)}</td><td><textarea id="teleRowPrompt_${r.flatIdx}" class="qt-prompt" rows="3" oninput="onTeleDraftPromptChange(${r.imgIdx}, ${r.clipIdx}, this.value)">${escapeHtml(r.prompt || "")}</textarea></td><td><span class="qt-status-pill st-pending">⏳ Chờ chạy</span></td><td style="color:var(--muted); font-size:12px;">Chưa tạo</td><td><div class="qt-act-btns"><button class="qt-act-btn retry" title="Nhân bản ảnh này để tạo thêm clip" onclick="duplicateTeleImage(${r.imgIdx})">+1</button><button class="qt-act-btn del" title="${r.mult > 1 ? `Bỏ ảnh #${r.imgIdx + 1} (cả ${r.mult} clip)` : 'Bỏ dòng này'}" onclick="removeTeleImage(${r.imgIdx})">✕</button></div></td></tr>`;
+    return `<tr><td class="qt-idx">${r.flatIdx + 1}</td><td><img class="qt-thumb" loading="lazy" src="/api/image?path=${encodeURIComponent(img.path)}" alt="" onclick="previewFullImage('${encodeURIComponent(img.path)}','${encodeURIComponent(img.name)}')" /></td><td><div class="qt-fname" title="${escapeHtml(img.name)}">${escapeHtml(img.name)}</div><div class="qt-sub">Ảnh #${r.imgIdx + 1}${clipTag}</div>${r.mult > 1 ? `<div class="qt-sub" style="opacity:0.78; font-size:11px;">→ ${escapeHtml(r.outPreview)}</div>` : ""}${_packBadgeHtml(r.packIdx, r.packSlot, r.batch_no, r.rotate_slot)}${_rowPackSwitcherHtml(r)}</td><td><textarea id="teleRowPrompt_${r.flatIdx}" class="qt-prompt" rows="3" oninput="onTeleDraftPromptChange(${r.imgIdx}, ${r.clipIdx}, this.value)">${escapeHtml(r.prompt || "")}</textarea></td><td><span class="qt-status-pill st-pending">⏳ Chờ chạy</span></td><td style="color:var(--muted); font-size:12px;">Chưa tạo</td><td><div class="qt-act-btns"><button class="qt-act-btn retry" title="Nhân bản ảnh này để tạo thêm clip" onclick="duplicateTeleImage(${r.imgIdx})">+1</button><button class="qt-act-btn del" title="${r.mult > 1 ? `Bỏ ảnh #${r.imgIdx + 1} (cả ${r.mult} clip)` : 'Bỏ dòng này'}" onclick="removeTeleImage(${r.imgIdx})">✕</button></div></td></tr>`;
   }).join("");
 }
 function removeTeleImage(i) { teleImages.splice(i, 1); if (telePromptMode === "rotate") _applyTeleRotateToDraftRows(false); updateTeleModeHintAndBatches(); renderTeleImages(); }
@@ -4131,7 +4281,7 @@ async function pickTeleImages() {
       const bNo = teleNextBatchNo++; teleEditBatchNo = 0;
       for (const p of r.paths) teleImages.push({ path: p, name: baseName(p), prompt: shared, batch_no: bNo, _customPrompt: false });
     } else {
-      for (const p of r.paths) teleImages.push({ path: p, name: baseName(p), prompt: telePromptMode === "per_image" ? "" : shared, batch_no: 0, _customPrompt: telePromptMode === "per_image" });
+      for (const p of r.paths) teleImages.push({ path: p, name: baseName(p), prompt: telePromptMode === "per_image" ? "" : shared, batch_no: 0, _customPrompt: telePromptMode === "per_image", packIdx: telePromptMode === "rotate" ? teleActivePackIdx : -1 });
     }
     if (telePromptMode === "rotate") _applyTeleRotateToDraftRows(false);
     const outEl = document.getElementById("teleOutFolder");
@@ -4151,7 +4301,7 @@ async function _loadTeleFolder(folderPath) {
     const bNo = teleNextBatchNo++; teleEditBatchNo = 0;
     res.images.forEach(x => teleImages.push({ path: x.path, name: x.name, prompt: shared, batch_no: bNo, _customPrompt: false }));
   } else {
-    teleImages = res.images.map(x => ({ path: x.path, name: x.name, prompt: telePromptMode === "per_image" ? "" : shared, batch_no: 0, _customPrompt: telePromptMode === "per_image" }));
+    teleImages = res.images.map(x => ({ path: x.path, name: x.name, prompt: telePromptMode === "per_image" ? "" : shared, batch_no: 0, _customPrompt: telePromptMode === "per_image", packIdx: telePromptMode === "rotate" ? teleActivePackIdx : -1 }));
   }
   if (telePromptMode === "rotate") _applyTeleRotateToDraftRows(false);
   const outEl = document.getElementById("teleOutFolder");
