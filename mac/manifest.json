@@ -1,12 +1,12 @@
 {
-  "version": "9.53",
-  "updated_at": "2026-12-22 20:52:13",
-  "notes": "Tab Tạo Video Grok: sửa triệt để lỗi nhận nhầm video cũ trùng tên (anh_01..anh_26, IMG_xxxx) trong thư mục lưu thành 'Đã có sẵn' — tắt mặc định ô '⏭ Bỏ qua clip đã có video', đối chiếu mã nội dung ảnh gốc (SHA-1) để không bao giờ ghép nhầm video mẫu cũ sang mẫu mới, và tự đặt tên nhóm mới không bị trộn với clip mẻ trước.",
+  "version": "9.54",
+  "updated_at": "2026-12-22 20:59:10",
+  "notes": "Đồng bộ toàn bộ câu lệnh mới của cả 4 gói mẫu (📦 Đồ bộ 6 cặp, Đồ ngủ 6 cặp, Áo lẻ 3 cặp, Đầm tiệc 2 cặp) sang sẵn cho cả bản Windows và Mac.",
   "files": [
     {
       "name": "app.py",
-      "size": 408606,
-      "sha256": "270a728a28f43cad8dddf99d818662cdc478cbb08cf359831e023410508f0105"
+      "size": 453251,
+      "sha256": "565d74bdfc7bac68cbb3dd9b807cd8fc2848506ad60db5c225f98717fc97f1c4"
     },
     {
       "name": "merger.py",
