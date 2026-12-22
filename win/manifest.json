@@ -1,12 +1,12 @@
 {
-  "version": "9.49",
-  "updated_at": "2026-12-22 11:08:21",
-  "notes": "Tab Tạo Video Grok: cho phép SỬA câu lệnh sẵn của 📦 Đồ bộ 2 clip / Đồ ngủ 2 clip — bấm gói, sửa trong ô Prompt, bấm ✏️ Lưu để lưu đè; bấm ↺ Gốc để quay về câu lệnh ban đầu (có cảnh báo prompt > 1020 ký tự).",
+  "version": "9.50",
+  "updated_at": "2026-12-22 15:43:36",
+  "notes": "Tab Tạo Video Grok: sửa lỗi bấm ▶ Tiếp tục không chạy (tự khởi động lại phần còn lại nếu bộ chạy đã ngừng); chặn lỡ tay chọn ảnh mới làm mất mẻ đang tạm dừng (hỏi xác nhận trước); thêm ô ⏭ Bỏ qua clip đã có video — chọn lại thư mục ảnh cũ là tự chạy nốt phần còn thiếu, không tốn lượt Grok.",
   "files": [
     {
       "name": "app.py",
-      "size": 338455,
-      "sha256": "7a3e3924b24ffcc00f9fd19c5b178237c47e49cc1eaf8bf28e0758bbfa154189"
+      "size": 340748,
+      "sha256": "7858fc0317d9d8d8cc073942a3844ecaede9e38a088650507b743cb7d521f014"
     },
     {
       "name": "merger.py",
@@ -25,8 +25,8 @@
     },
     {
       "name": "tele_pw_engine.py",
-      "size": 177228,
-      "sha256": "4ee54e896cd135988933b648c016f2ee8fce7dd949a771264001a4faa2c8eb5a"
+      "size": 177669,
+      "sha256": "3ab435186ac7b7992b7367c9ae40eb0e707523b26177969db2cfdf1e271f52a3"
     },
     {
       "name": "updater.py",

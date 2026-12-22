@@ -912,6 +912,7 @@ class TelegramPlaywrightQueue:
         self._browser_error: str = ""
         self._custom_bot_username: str = ""
         self._custom_bot_title: str = ""
+        self._executing: bool = False
         self._selected_profile: str = "grok_studio"
         self._load_meta()
 
@@ -1359,8 +1360,13 @@ class TelegramPlaywrightQueue:
             self._paused = False
             self._pause_reason = ""
             self._consecutive_fails = 0
-            self._logs.append(f"[{time.strftime('%H:%M:%S')}] ▶ Tiếp tục tạo video Grok...")
-            return self._snapshot_locked()
+            idle = not self._executing
+            has_pending = any(it.status in ("pending", "error") for it in self._items)
+            if not (idle and has_pending):
+                self._logs.append(f"[{time.strftime('%H:%M:%S')}] ▶ Tiếp tục tạo video Grok...")
+                return self._snapshot_locked()
+        # v9.50: worker isn't actually running (app restarted / thread ended while paused) -> restart the remaining clips
+        return self.resume_pending()
 
     def skip_current(self) -> Dict[str, Any]:
         self._skip_flag = True
@@ -3383,6 +3389,7 @@ class TelegramPlaywrightQueue:
         return bool(st.get("hasChatInput"))
 
     def _execute_queue(self) -> None:
+        self._executing = True
         try:
             # Ensure browser is open & matches user's Hidden/Visible preference (just like ToolGrokTele_Mac!)
             with self._lock:
@@ -3780,6 +3787,7 @@ class TelegramPlaywrightQueue:
                     self._sleep_cancelable(max(2.0, float(self._delay_sec)))
 
         finally:
+            self._executing = False
             should_notify = False
             ok_n = 0
             tot_n = 0

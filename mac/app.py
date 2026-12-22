@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.49"
+APP_VERSION = "9.50"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -2997,7 +2997,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.49</span>
+      <span class="sv-ver" id="appVerBadge">v9.50</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3472,6 +3472,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
                 <label class="check" style="font-size:11.5px; color:#6ee7b7; margin:0;" title="Chạy hết toàn bộ danh sách lượt 1 xong, tự động tạo lại các video bị lỗi ở lượt 2!">
                   <input id="teleAutoRetryEnd" type="checkbox" checked />
                   ↻ Tự tạo lại video lỗi sau khi xong hết
+                </label>
+                <label class="check" style="font-size:11.5px; color:#93c5fd; margin:0;" title="Chọn lại đúng thư mục ảnh cũ → clip nào đã có file video trong thư mục lưu sẽ tự BỎ QUA, chỉ tạo phần còn thiếu (không tốn lượt Grok)">
+                  <input id="teleSkipExisting" type="checkbox" checked onchange="onToggleTeleSkipExisting(this)" />
+                  ⏭ Bỏ qua clip đã có video
                 </label>
               </div>
               <div class="row" style="gap:4px;">
@@ -7720,7 +7724,43 @@ function renderTeleImages() {
 function removeTeleImage(idx) { teleImages.splice(idx, 1); if (telePromptMode === "rotate") _applyTeleRotateToDraftRows(false); updateTeleModeHintAndBatches(); renderTeleImages(); }
 function clearTeleImages() { teleImages = []; teleTableKey = ""; teleNextBatchNo = 1; teleEditBatchNo = 0; updateTeleModeHintAndBatches(); renderTeleImages(); }
 
+async function _confirmDropTeleSession() {
+  if (!teleHasServerSession) return true;
+  let s = null;
+  try { s = await api("/api/tele_web/status"); } catch (e) { return true; }
+  if (!s || !s.total) return true;
+  const items = s.items || [];
+  const left = items.filter(it => it.status !== "done" && it.status !== "skipped").length;
+  if (left <= 0) return true;
+  if (s.running && !s.paused) {
+    alert(`Đang chạy dở mẻ ${s.completed}/${s.total} clip.\n\nHãy bấm ⏸ Tạm dừng hoặc ✕ Dừng trước khi chọn ảnh mới.`);
+    return false;
+  }
+  const doneN = items.length - left;
+  return confirm(
+    `⚠ Mẻ cũ còn dở: ${doneN}/${items.length} clip xong, còn ${left} clip CHƯA tạo${s.paused ? " (đang tạm dừng)" : ""}.\n\n` +
+    `Chọn ảnh mới sẽ BỎ mẻ cũ khỏi danh sách (video đã tạo vẫn nằm trong thư mục lưu).\n\n` +
+    `• Bấm Huỷ → giữ mẻ cũ, bấm ▶ Tiếp tục để chạy nốt.\n` +
+    `• Bấm OK → bỏ mẻ cũ, nạp ảnh mới.`
+  );
+}
+function _teleSkipExisting() {
+  const el = document.getElementById("teleSkipExisting");
+  return el ? Boolean(el.checked) : true;
+}
+function onToggleTeleSkipExisting(el) {
+  try { localStorage.setItem("ghepclip_tele_skip_existing", el && el.checked ? "1" : "0"); } catch (e) {}
+}
+(function _restoreTeleSkipExisting() {
+  const run = () => {
+    const el = document.getElementById("teleSkipExisting");
+    if (!el) return;
+    try { const v = localStorage.getItem("ghepclip_tele_skip_existing"); if (v !== null) el.checked = (v === "1"); } catch (e) {}
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", run); else run();
+})();
 async function pickTeleImages() {
+  if (!(await _confirmDropTeleSession())) return;
   try {
     const r = await api("/api/cgpt/pick_images", { prompt: "Chọn 1 hoặc nhiều ảnh sản phẩm để gửi Bot Grok" });
     if (!r.paths || !r.paths.length) return;
@@ -7765,6 +7805,7 @@ async function importCgptFolderToTele() {
 }
 
 async function _loadTeleFolder(folderPath) {
+  if (!(await _confirmDropTeleSession())) return;
   if (teleHasServerSession) {
     try { await api("/api/tele_web/clear", {}); } catch (e) {}
     teleHasServerSession = false;
@@ -7847,7 +7888,7 @@ async function startTeleBatch() {
       output_dir: outDir,
       delay_sec: Number(document.getElementById("teleDelaySec").value || 4),
       timeout_sec: Number(document.getElementById("teleTimeoutSec").value || 300),
-      skip_existing: false,
+      skip_existing: _teleSkipExisting(),
       auto_retry_end: autoRetryEl ? Boolean(autoRetryEl.checked) : true,
       aspect_ratio: arEl ? arEl.value : "9:16",
       duration: durEl ? durEl.value : "15s",
