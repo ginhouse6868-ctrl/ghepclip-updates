@@ -42,7 +42,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.48"
+APP_VERSION = "9.49"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -1276,7 +1276,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.48</span>
+      <span class="sv-ver" id="appVerBadge">v9.49</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3807,6 +3807,36 @@ const BUILTIN_TELE_PROMPT_PACKS = [
   { name: "Đồ bộ 2 clip (5 cặp • 1 lần up)", clipsPerImg: 2, duration: "15s", quality: "720p", mode: "rotate", text: _DOBO_OPENERS.flatMap((op, i) => [op, _DOBO_CLOSERS[i]]).join("\n\n") },
   { name: "Đồ ngủ 2 clip (5 cặp • 1 lần up)", clipsPerImg: 2, duration: "15s", quality: "720p", mode: "rotate", text: _DONGU_OPENERS.flatMap((op, i) => [op, _DONGU_CLOSERS[i]]).join("\n\n") },
 ];
+function _telePackOverrideKey(idx) { return "ghepclip_tele_pack_override_" + idx; }
+function _isTelePackEdited(idx) {
+  try { return Boolean((localStorage.getItem(_telePackOverrideKey(idx)) || "").trim()); } catch (e) { return false; }
+}
+function _getTelePackText(idx) {
+  try { const v = localStorage.getItem(_telePackOverrideKey(idx)); if (v && v.trim()) return v; } catch (e) {}
+  const p = BUILTIN_TELE_PROMPT_PACKS[idx];
+  return p ? p.text : "";
+}
+function saveTelePackOverride(idx) {
+  const p = BUILTIN_TELE_PROMPT_PACKS[idx];
+  if (!p) return;
+  const txt = (document.getElementById("telePrompt").value || "").trim();
+  if (!txt) { alert("Ô Prompt đang trống — bấm nút gói để nạp câu lệnh ra ô, sửa xong rồi mới bấm ✏️ Lưu."); return; }
+  const nPrompts = txt.split(/\n\s*\n/).filter(x => x.trim()).length;
+  const longest = Math.max(...txt.split(/\n\s*\n/).map(x => x.trim().length));
+  let msg = `Lưu toàn bộ nội dung ô Prompt hiện tại (${nPrompts} prompt) làm câu lệnh MỚI cho gói "${p.name}"?\n\n(Bấm ↺ Gốc cạnh gói bất cứ lúc nào để quay về câu lệnh ban đầu.)`;
+  if (longest > 1020) msg += `\n\n⚠ Có prompt dài ${longest} ký tự (> 1020) — Telegram sẽ cắt mất phần cuối. Nên rút gọn bớt!`;
+  if (!confirm(msg)) return;
+  try { localStorage.setItem(_telePackOverrideKey(idx), txt); } catch (e) { alert("Không lưu được: " + e.message); return; }
+  renderTeleSavedPrompts();
+  alert(`✓ Đã lưu câu lệnh mới cho "${p.name}"! Từ giờ bấm gói này sẽ nạp câu lệnh bạn vừa sửa.`);
+}
+function resetTelePackOverride(idx) {
+  const p = BUILTIN_TELE_PROMPT_PACKS[idx];
+  if (!p) return;
+  if (!confirm(`Quay gói "${p.name}" về câu lệnh GỐC ban đầu? (Câu lệnh bạn đã sửa sẽ bị xoá)`)) return;
+  try { localStorage.removeItem(_telePackOverrideKey(idx)); } catch (e) {}
+  renderTeleSavedPrompts();
+}
 function applyBuiltinTelePack(i) {
   const p = BUILTIN_TELE_PROMPT_PACKS[i];
   if (!p) return;
@@ -3816,7 +3846,7 @@ function applyBuiltinTelePack(i) {
   onChangeTeleVideoOpts();
   if (p.mode === "rotate" && telePromptMode !== "rotate") setTelePromptMode("rotate");
   teleImages.forEach(im => { im.clipCustom = []; im._customPrompt = false; });
-  const box = document.getElementById("telePrompt"); if (box) box.value = p.text;
+  const box = document.getElementById("telePrompt"); if (box) box.value = _getTelePackText(i);
   onTeleSharedPromptInput(); renderTeleImages();
 }
 function getTeleSavedPrompts() { try { return JSON.parse(localStorage.getItem(TELE_PROMPTS_KEY) || "[]") || []; } catch (e) { return []; } }
@@ -3850,7 +3880,7 @@ function applyTeleSavedPrompt(i) {
 function deleteTeleSavedPrompt(ev, i) { ev.stopPropagation(); const list = getTeleSavedPrompts(); list.splice(i, 1); try { localStorage.setItem(TELE_PROMPTS_KEY, JSON.stringify(list)); } catch (e) {} renderTeleSavedPrompts(); }
 function renderTeleSavedPrompts() {
   const bar = document.getElementById("teleSavedPromptsBar"); if (!bar) return;
-  const bHtml = BUILTIN_TELE_PROMPT_PACKS.map((p, i) => `<button class="small soft-matcha" style="padding:3px 9px; font-size:11.5px; font-weight:700;" onclick="applyBuiltinTelePack(${i})" title="Bấm 1 cái tự bật ④ Luân phiên + ×${p.clipsPerImg || 1} clip/ảnh + ${p.duration || "15s"} + ${p.quality || "720p"} + nạp đủ bộ Prompt! (Bạn vẫn tự đổi số clip/giây/720p-1080p thoải mái)">📦 ${escapeHtml(p.name)}</button>`).join("");
+  const bHtml = BUILTIN_TELE_PROMPT_PACKS.map((p, i) => `<span style="display:inline-flex; gap:3px; align-items:center;"><button class="small soft-matcha" style="padding:3px 9px; font-size:11.5px; font-weight:700;" onclick="applyBuiltinTelePack(${i})" title="Bấm 1 cái tự bật ④ Luân phiên + ×${p.clipsPerImg || 1} clip/ảnh + ${p.duration || "15s"} + ${p.quality || "720p"} + nạp đủ bộ Prompt! (Bạn vẫn tự đổi số clip/giây/720p-1080p thoải mái)">📦 ${escapeHtml(p.name)}</button><button class="small" style="padding:3px 7px; font-size:11px;" onclick="saveTelePackOverride(${i})" title="Sửa câu lệnh trong ô Prompt xong rồi bấm đây để LƯU ĐÈ cho gói này">✏️ Lưu</button>${_isTelePackEdited(i) ? `<button class="small soft-warm" style="padding:3px 7px; font-size:11px;" onclick="resetTelePackOverride(${i})" title="Gói này đang dùng câu lệnh bạn đã sửa — bấm để quay về câu lệnh gốc">↺ Gốc</button>` : ""}</span>`).join("");
   const list = getTeleSavedPrompts();
   const uHtml = list.map((it, i) => {
     const meta = [it.clipsPerImg ? `×${it.clipsPerImg}` : "", it.duration || "", it.quality || ""].filter(Boolean).join(" • ");

@@ -1,12 +1,12 @@
 {
-  "version": "9.48",
-  "updated_at": "2026-12-21 19:47:46",
-  "notes": "Tab Ghép Clip: bỏ hẳn chức năng 🔥 đẩy Hook/cảnh đẹp lên đầu — luôn giữ nguyên thứ tự clip gốc (1→2→3).",
+  "version": "9.49",
+  "updated_at": "2026-12-22 11:08:21",
+  "notes": "Tab Tạo Video Grok: cho phép SỬA câu lệnh sẵn của 📦 Đồ bộ 2 clip / Đồ ngủ 2 clip — bấm gói, sửa trong ô Prompt, bấm ✏️ Lưu để lưu đè; bấm ↺ Gốc để quay về câu lệnh ban đầu (có cảnh báo prompt > 1020 ký tự).",
   "files": [
     {
       "name": "app.py",
-      "size": 335931,
-      "sha256": "89ecd8a8ddcaf9d590b34fad7a93c820e6655e0f3a71aaffdb9825f66c28d034"
+      "size": 338455,
+      "sha256": "7a3e3924b24ffcc00f9fd19c5b178237c47e49cc1eaf8bf28e0758bbfa154189"
     },
     {
       "name": "merger.py",
