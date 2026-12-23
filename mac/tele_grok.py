@@ -42,7 +42,7 @@ except Exception as _exc:
 
 CFG_FILE = Path.home() / ".ghepclip_tele_cfg.json"
 SESSION_PREFIX = str(Path.home() / ".ghepclip_tele")
-DEFAULT_BOT_NAME = "Grok Unlimited Studio 2"
+DEFAULT_BOT_NAME = "Grok Unlimited 4"
 
 _ERROR_HINTS = (
     "thất bại",

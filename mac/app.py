@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.58"
+APP_VERSION = "9.59"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -592,7 +592,7 @@ def _find_chrome_bin() -> Optional[str]:
 
 def _worker_service_spec(service: str) -> tuple[str, str]:
     if service == "telegram":
-        return ("https://web.telegram.org/a/#9288807864", "web.telegram.org")
+        return ("https://web.telegram.org/a/#@GrokKian4_bot", "web.telegram.org")
     return ("https://chatgpt.com/", "chatgpt.com")
 
 
@@ -616,8 +616,8 @@ tell application "Google Chrome"
     try
       set u to URL of active tab of w
       if u contains "{host_match}" and (count of tabs of w) is 1 then
-        if "{service}" is "telegram" and u does not contain "#9288807864" then
-          set URL of active tab of w to "https://web.telegram.org/a/#9288807864"
+        if "{service}" is "telegram" and u does not contain "#@GrokKian4_bot" then
+          set URL of active tab of w to "https://web.telegram.org/a/#@GrokKian4_bot"
         end if
         -- Keep a tiny 8px corner on-screen so macOS/Chrome NEVER freezes/throttles timers or WebSockets!
         set bounds of w to {{sw - 8, sh - 8, sw + 1012, sh + 752}}
@@ -636,8 +636,8 @@ tell application "Google Chrome"
     try
       set u to URL of active tab of w
       if u contains "{host_match}" and (count of tabs of w) is 1 then
-        if "{service}" is "telegram" and u does not contain "#9288807864" then
-          set URL of active tab of w to "https://web.telegram.org/a/#9288807864"
+        if "{service}" is "telegram" and u does not contain "#@GrokKian4_bot" then
+          set URL of active tab of w to "https://web.telegram.org/a/#@GrokKian4_bot"
         end if
         set miniaturized of w to false
         set bounds of w to {{110, 70, 1130, 830}}
@@ -3061,7 +3061,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.58</span>
+      <span class="sv-ver" id="appVerBadge">v9.59</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3454,7 +3454,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
               <summary style="cursor:pointer; font-size:11px; color:var(--accent); font-weight:600; list-style:none;">❓ Hướng dẫn</summary>
               <div class="cgpt-steps" style="position:absolute; z-index:40; max-width:360px; margin-top:6px; font-size:11.5px; background:#0f172a; border:1px solid rgba(148,163,184,0.3); box-shadow:0 12px 32px rgba(0,0,0,0.55);">
                 <b>⚡ Động cơ Telegram Web K v9.0 (KHÔNG cần Extension Chrome!):</b><br/>
-                1. Bấm <b>🌐 Mở Telegram Web K</b> → lần đầu quét mã QR Telegram &amp; bấm mở Bot <b>Grok Unlimited Studio 2</b> (từ lần sau tự nhớ mãi!).<br/>
+                1. Bấm <b>🌐 Mở Telegram Web K</b> → lần đầu quét mã QR Telegram &amp; bấm mở Bot <b>GrokKian4_bot</b> (từ lần sau tự nhớ mãi!).<br/>
                 2. Sau khi đăng nhập xong, muốn chạy ngầm không hiện cửa sổ thì tích <b>👻 Chạy ẩn hoàn toàn</b>.<br/>
                 3. Chọn ảnh + nhập Prompt (4 chế độ kể cả <b>④ Luân phiên</b>) → bấm <b>▶ Tạo video Grok</b>!
               </div>
@@ -3463,7 +3463,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
           <div class="sv-studio-controls">
             <select id="teleBotProfile" title="Chọn con Bot Telegram muốn chạy" onchange="onChangeTeleBotProfile()" style="max-width:215px; font-weight:700; color:var(--accent);">
-              <option value="grok_studio" selected>🤖 Bot 1 • Tài khoản 1</option>
+              <option value="grok_studio" selected>🤖 Bot 1 • Tài khoản 1 (@GrokKian4_bot)</option>
               <option value="grok_custom">🤖 Bot 2 • Tài khoản 2</option>
             </select>
             <input id="teleCustomBot" class="hidden" type="text" placeholder="Để trống = cùng bot Bot 1 (hoặc @bot khác)" title="Tài khoản 2 có Chrome &amp; đăng nhập riêng. Để trống nếu dùng cùng bot với Bot 1; chỉ dán @username nếu Tài khoản 2 xài con bot khác (nút giống Bot 1)" onchange="onChangeTeleCustomBot()" style="width:175px; font-size:11.5px; padding:4px 8px;" />

@@ -76,8 +76,8 @@ AUTO_COOLDOWN_SCHEDULE = [120, 180, 300, 300, 600, 600, 900, 900]
 DEFAULT_PROFILE_DIR = Path.home() / ".ghepclip_tele_pw_profile"
 DEFAULT_META_FILE = Path.home() / ".ghepclip_tele_pw_meta.json"
 DEFAULT_QUEUE_FILE = Path.home() / ".ghepclip_tele_pw_queue.json"
-DEFAULT_BOT_TITLE = "Grok Unlimited Studio 2"
-DEFAULT_BOT_HASH_FALLBACK = "#9288807864"
+DEFAULT_BOT_TITLE = "Grok Unlimited 4"
+DEFAULT_BOT_HASH_FALLBACK = "#@GrokKian4_bot"
 MIN_FREE_DISK_MB = 500
 
 
@@ -348,9 +348,9 @@ def find_confirm_create_button(button_texts: Sequence[str], quality: str = "1080
 # --- NS BOT (|2| BOT Tạo Ảnh & Video — GROK + OMNI 1.2 / VEO 3) button matchers ---
 BOT_PROFILES = {
     "grok_studio": {
-        "label": "Bot 1 • Tài khoản 1",
-        "chat_keywords": ("grok unlimited studio",),
-        "default_hash": "#9288807864",
+        "label": "Bot 1 • Tài khoản 1 (@GrokKian4_bot)",
+        "chat_keywords": ("grok unlimited 4", "grok unlimited studio 4", "grokkian4_bot"),
+        "default_hash": "#@GrokKian4_bot",
     },
     # v9.46: Bot 2 = any other Telegram bot that works EXACTLY like Bot 1 (same buttons/flow),
     # configured by the user via its @username (chat keywords are resolved dynamically).
@@ -587,12 +587,7 @@ _JS_OPEN_CHAT_FROM_LIST = r"""
       return title === pref || title.includes(pref) || pref.includes(title);
     });
   }
-  if (!best) {
-    best = rows.find(r => readTitle(r).toLowerCase().includes('grok unlimited studio'));
-  }
-  if (!best) {
-    best = rows.find(r => readTitle(r).toLowerCase().includes('grok'));
-  }
+  // Only match the explicit requested chat keyword — otherwise navigate directly by #@username URL!
   if (!best) return '';
   document.querySelectorAll('[data-grok-open-chat="1"]').forEach(el => el.removeAttribute('data-grok-open-chat'));
   best.setAttribute('data-grok-open-chat', '1');
@@ -983,6 +978,13 @@ class TelegramPlaywrightQueue:
                 self._custom_bot_title = str(d.get("custom_bot_title") or "")
                 sp = str(d.get("selected_profile") or "grok_studio")
                 self._selected_profile = sp if sp in BOT_PROFILES else "grok_studio"
+                if d.get("bot1_migrated") != "grokkian4":
+                    self._last_chat_url = f"{TELEGRAM_WEB_K_URL}{DEFAULT_BOT_HASH_FALLBACK}"
+                    self._last_chat_title = DEFAULT_BOT_TITLE
+                    if self._custom_bot_username.lower() == "grokkian2_bot":
+                        self._custom_bot_username = ""
+                        self._custom_bot_title = ""
+                    self._save_meta()
         except Exception:
             pass
 
@@ -996,6 +998,7 @@ class TelegramPlaywrightQueue:
                         "custom_bot_username": self._custom_bot_username,
                         "custom_bot_title": self._custom_bot_title,
                         "selected_profile": self._selected_profile,
+                        "bot1_migrated": "grokkian4",
                     },
                     ensure_ascii=False,
                     indent=2,
@@ -1833,8 +1836,15 @@ class TelegramPlaywrightQueue:
             return
         if self._custom_bot_title and title and title == self._custom_bot_title:
             return
-        if st.get("loggedIn") and st.get("hasChatInput") and "#" in url and url.lower().startswith("http"):
-            changed = (url != self._last_chat_url) or (title and title != self._last_chat_title)
+        ulow = url.lower()
+        tlow = title.lower()
+        if "grokkian2" in ulow or "9288807864" in ulow or "unlimited 2" in tlow or "studio 2" in tlow:
+            return
+        if st.get("loggedIn") and st.get("hasChatInput") and "#" in url and ulow.startswith("http"):
+            if "@grokkian4_bot" in ulow or "4" in tlow:
+                changed = (url != self._last_chat_url) or (title and title != self._last_chat_title)
+            else:
+                return
             if changed:
                 self._last_chat_url = url
                 if title:
@@ -1958,7 +1968,13 @@ class TelegramPlaywrightQueue:
             return f"{TELEGRAM_WEB_K_URL}#@{self._custom_bot_username}"
         # (Bot 2 without its own @username = same Grok bot as Bot 1, just another Telegram account)
         c = str(self._last_chat_url or "").strip()
-        if c.lower().startswith("https://web.telegram.org/k/") and "#" in c:
+        clow = c.lower()
+        if (
+            clow.startswith("https://web.telegram.org/k/")
+            and "#" in c
+            and "grokkian2" not in clow
+            and "9288807864" not in clow
+        ):
             return c
         return f"{TELEGRAM_WEB_K_URL}{DEFAULT_BOT_HASH_FALLBACK}"
 
@@ -2056,6 +2072,17 @@ class TelegramPlaywrightQueue:
                     return st
             else:
                 stable_since = 0.0
+                if st.get("loggedIn") and not st.get("hasChatInput"):
+                    try:
+                        self._page.evaluate("""() => {
+                          const btn = document.querySelector('#column-center button.chat-input-control-button, .chat-input button.chat-input-control-button');
+                          if (btn && btn.offsetParent !== null) {
+                            const t = (btn.innerText || btn.textContent || '').trim().toLowerCase();
+                            if (t.includes('start') || t.includes('bắt đầu') || t.includes('khởi động') || t.includes('restart')) btn.click();
+                          }
+                        }""")
+                    except Exception:
+                        pass
                 if st.get("isSyncing"):
                     if syncing_since == 0.0:
                         syncing_since = time.time()
@@ -2080,6 +2107,13 @@ class TelegramPlaywrightQueue:
         if self._is_page_alive():
             self._poll_browser_state()
             if not force_relaunch and self._headless_mode == bool(headless) and not self._profile_mismatch():
+                try:
+                    cur_u = (self._page.url or "").lower()
+                    want_u = self._resolve_target_url()
+                    if "grokkian2" in cur_u or "9288807864" in cur_u or ("#" not in cur_u):
+                        self._page.goto(want_u, wait_until="domcontentloaded", timeout=35000)
+                except Exception:
+                    pass
                 if not self._headless_mode:
                     try:
                         self._page.bring_to_front()
@@ -3108,10 +3142,17 @@ class TelegramPlaywrightQueue:
                 kws = tuple(k for k in (self._custom_bot_title.strip().lower(),) if k)
             else:
                 kws = tuple(BOT_PROFILES["grok_studio"]["chat_keywords"])
+        if self._bot_profile == "grok_studio" or (self._bot_profile == "grok_custom" and not self._custom_bot_username):
+            extra_t = self._last_chat_title.strip().lower()
+            if extra_t and "unlimited 2" not in extra_t and "studio 2" not in extra_t and extra_t not in kws:
+                kws = kws + (extra_t,)
         st = self._poll_browser_state()
         cur_title = str(st.get("peerTitle") or "").lower()
         cur_url = str(st.get("url") or "").lower()
-        if st.get("hasChatInput") and st.get("hasAttachBtn") and any(k in cur_title for k in kws):
+        is_bot1_url = ("@grokkian4_bot" in cur_url) and (
+            self._bot_profile == "grok_studio" or (self._bot_profile == "grok_custom" and not self._custom_bot_username)
+        )
+        if st.get("hasChatInput") and st.get("hasAttachBtn") and (is_bot1_url or any(k in cur_title for k in kws)):
             return st
         if (
             self._bot_profile == "grok_custom"

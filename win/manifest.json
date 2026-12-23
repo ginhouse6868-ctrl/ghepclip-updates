@@ -1,12 +1,12 @@
 {
-  "version": "9.58",
-  "updated_at": "2026-12-23 14:17:04",
-  "notes": "Sửa dứt điểm lỗi 'Alert: Load failed' khi bấm chọn nhiều ảnh / chọn thư mục trên App Native (do WKWebView tự ngắt kết nối sau 60 giây khi bạn đang lựa ảnh trong Finder — chuyển sang cơ chế chọn file bất đồng bộ không giới hạn thời gian lựa ảnh).",
+  "version": "9.59",
+  "updated_at": "2026-12-23 22:25:03",
+  "notes": "Tab Tạo Video Grok: đổi mặc định Bot 1 sang @GrokKian4_bot (Grok Unlimited 4) cho cả Mac và Windows (tự động chuyển khung chat từ Bot 2 cũ sang @GrokKian4_bot và tự bấm START lần đầu).",
   "files": [
     {
       "name": "app.py",
-      "size": 419572,
-      "sha256": "239a56b93b233e553276dafa69967d465e83b59e4a866f06851cedbc6a0eb3d8"
+      "size": 419583,
+      "sha256": "d77243374756f368f1cc228fbe9a00a4d416781f30e59079d86f21ed1ab582d2"
     },
     {
       "name": "merger.py",
@@ -20,13 +20,13 @@
     },
     {
       "name": "tele_grok.py",
-      "size": 64887,
-      "sha256": "436dd7ed5006f593e5ca7a27e3c8b9ea666c5ebd9047b8619ac7274427674e2c"
+      "size": 64880,
+      "sha256": "29d646462400797bc203feb79b531685c05014c301bfab7638bead3f0fc3acc2"
     },
     {
       "name": "tele_pw_engine.py",
-      "size": 181410,
-      "sha256": "b3a949af8dd1e0c8549498f857cae4010b76e68cb83788592e6e822133c074d4"
+      "size": 183939,
+      "sha256": "77d9f91122a83d020061acd47b1737fe41e16ae8bbf097c490a4c3a94d5be40b"
     },
     {
       "name": "updater.py",
