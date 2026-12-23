@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.56"
+APP_VERSION = "9.57"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -2997,7 +2997,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.56</span>
+      <span class="sv-ver" id="appVerBadge">v9.57</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3178,6 +3178,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <div class="row" style="gap:8px;">
             <label class="check" style="font-size:12px;"><input id="selectAll" type="checkbox" onchange="toggleSelectAll(this.checked)" /> Chọn tất cả</label>
             <span id="scanSummary" class="pill" style="font-size:11px;">Chưa chọn thư mục</span>
+            <button id="newGroupTopBtn" class="small soft-matcha hidden" style="padding:3px 10px; font-size:11.5px; font-weight:700;" onclick="createNewMergeGroup(-1)" title="Chủ động tạo thêm 1 mục/món mới (nếu đang chọn sẵn nhiều clip sẽ tách luôn vào mục mới!)">➕ Tạo mục mới</button>
             <button id="clearAllTopBtn" class="small danger hidden" style="padding:3px 10px; font-size:11.5px;" onclick="clearAllMergeWorkspace()" title="Xoá sạch danh sách trên màn hình (video đã ghép &amp; clip gốc vẫn giữ nguyên trên máy)">🗑️ Xoá tất cả</button>
           </div>
           <div class="row" style="gap:7px;">
@@ -3223,7 +3224,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
                ondragover="onSplitZoneDragOver(event)"
                ondragleave="onSplitZoneDragLeave(event)"
                ondrop="onSplitZoneDrop(event)">
-            <span>✋ <b>Kéo thả ảnh</b> hoặc <b>kéo cụm tên (⋮⋮)</b> để gộp bộ • Hoặc bấm <b>✋</b> để giữ & cuộn chuột tự do</span>
+            <span>✋ <b>Bấm chọn nhiều clip</b> (hoặc <b>Shift+Click</b>) rồi kéo thả cả cụm sang mục khác • Bấm <b>➕ Tạo mục mới</b> nếu 2 món bị gom chung</span>
           </div>
           <div id="groupList" class="group-list" ondragover="autoScrollGroupList(event)">
             <div class="empty-state" style="padding:72px 20px;">
@@ -3630,6 +3631,214 @@ let batchViewMode = "cards";
 let selectedIds = new Set();
 let dragState = null;
 let heldClip = null;
+let selectedClipPaths = new Set();
+let lastClickedClip = null;
+
+function _pruneSelectedClips() {
+  if (!selectedClipPaths.size) return;
+  const valid = new Set();
+  scannedGroups.forEach(g => (g.clips || []).forEach(c => valid.add(c.path)));
+  for (const p of Array.from(selectedClipPaths)) {
+    if (!valid.has(p)) selectedClipPaths.delete(p);
+  }
+}
+function _getSelectedClipsOrdered() {
+  _pruneSelectedClips();
+  const list = [];
+  scannedGroups.forEach((g, gIdx) => {
+    (g.clips || []).forEach((c, cIdx) => {
+      if (selectedClipPaths.has(c.path)) list.push({ clip: c, gIdx, cIdx, group: g });
+    });
+  });
+  return list;
+}
+function _makeUniqueGroupId(rawBase) {
+  const cleanBase = String(rawBase || "mon_moi").trim().replace(/[\\/:*?"<>|]+/g, "_").replace(/\.mp4$/i, "").trim() || "mon_moi";
+  const existing = new Set(scannedGroups.map(g => g.id.toLowerCase()));
+  let newId = cleanBase, k = 2;
+  while (existing.has(newId.toLowerCase())) newId = `${cleanBase} (${k++})`;
+  return newId;
+}
+function _deriveStemFromClipName(name) {
+  return String(name || "").replace(/\.[^.]+$/, "").replace(/\s*\(\d+\)\s*$/, "").replace(/[-_]\s*\d+$/, "").trim() || "mon_moi";
+}
+function onClipCardClick(ev, gIdx, cIdx, fromHoldBtn = false) {
+  if (!fromHoldBtn && ev && ev.target && ev.target.closest && ev.target.closest("button")) return;
+  const g = scannedGroups[gIdx];
+  const c = g && g.clips[cIdx];
+  if (!c) return;
+  if (heldClip && heldClip.kind === "group") heldClip = null;
+  if (ev && ev.shiftKey && lastClickedClip && lastClickedClip.gIdx === gIdx) {
+    const a = Math.min(lastClickedClip.cIdx, cIdx);
+    const b = Math.max(lastClickedClip.cIdx, cIdx);
+    for (let i = a; i <= b; i++) {
+      if (g.clips[i]) selectedClipPaths.add(g.clips[i].path);
+    }
+  } else {
+    if (selectedClipPaths.has(c.path)) selectedClipPaths.delete(c.path);
+    else selectedClipPaths.add(c.path);
+  }
+  lastClickedClip = { gIdx, cIdx };
+  renderGroups(lastScanMeta);
+}
+function removeEmptyMergeGroup(gIdx) {
+  const g = scannedGroups[gIdx];
+  if (!g) return;
+  if (g.clips && g.clips.length && !confirm(`Xoá mục "${g.id}" khỏi danh sách ghép? (Clip gốc trên máy vẫn giữ nguyên)`)) return;
+  selectedIds.delete(g.id);
+  scannedGroups.splice(gIdx, 1);
+  renderGroups(lastScanMeta);
+}
+function _transferClipPathsToGroup(paths, dstGIdx, dstCIdx) {
+  const pathSet = new Set(paths || []);
+  if (!pathSet.size) return;
+  const dstGroup = scannedGroups[dstGIdx];
+  if (!dstGroup) return;
+  const allInDst = Array.from(pathSet).every(p => dstGroup.clips.some(c => c.path === p));
+  if (allInDst) {
+    if (pathSet.size === 1) {
+      const onlyIdx = dstGroup.clips.findIndex(c => pathSet.has(c.path));
+      let targetIdx = (dstCIdx == null) ? dstGroup.clips.length - 1 : dstCIdx;
+      if (onlyIdx >= 0 && targetIdx !== onlyIdx) {
+        const [moved] = dstGroup.clips.splice(onlyIdx, 1);
+        dstGroup.clips.splice(Math.min(dstGroup.clips.length, targetIdx), 0, moved);
+      }
+    }
+    selectedClipPaths.clear();
+    heldClip = null;
+    renderGroups(lastScanMeta);
+    return;
+  }
+  const movedClips = [];
+  const touchedGroups = new Set();
+  for (const g of scannedGroups) {
+    if (g === dstGroup) continue;
+    for (let i = 0; i < g.clips.length; ) {
+      if (pathSet.has(g.clips[i].path)) {
+        movedClips.push(g.clips.splice(i, 1)[0]);
+        touchedGroups.add(g);
+      } else {
+        i++;
+      }
+    }
+  }
+  if (!movedClips.length) return;
+  dstGroup.is_manual_empty = false;
+  const insertAt = (dstCIdx == null) ? dstGroup.clips.length : Math.min(dstGroup.clips.length, dstCIdx);
+  dstGroup.clips.splice(insertAt, 0, ...movedClips);
+  _refreshGroupMeta(dstGroup);
+  if (isGroupReadyForCategory(dstGroup)) selectedIds.add(dstGroup.id);
+
+  for (let i = scannedGroups.length - 1; i >= 0; i--) {
+    const g = scannedGroups[i];
+    if (touchedGroups.has(g)) {
+      if (g.clips.length === 0 && !g.is_manual_empty) {
+        selectedIds.delete(g.id);
+        scannedGroups.splice(i, 1);
+      } else {
+        _refreshGroupMeta(g);
+      }
+    }
+  }
+  selectedClipPaths.clear();
+  heldClip = null;
+  renderGroups(lastScanMeta);
+}
+function _splitClipPathsToNewGroup(paths, customName = "", preferAfterGroup = null) {
+  const pathSet = new Set(paths || []);
+  if (!pathSet.size) return;
+  const movedClips = [];
+  let anchorGroup = preferAfterGroup;
+  const touchedGroups = new Set();
+  for (const g of scannedGroups) {
+    for (let i = 0; i < g.clips.length; ) {
+      if (pathSet.has(g.clips[i].path)) {
+        if (!anchorGroup) anchorGroup = g;
+        movedClips.push(g.clips.splice(i, 1)[0]);
+        touchedGroups.add(g);
+      } else {
+        i++;
+      }
+    }
+  }
+  if (!movedClips.length) return;
+  const newId = _makeUniqueGroupId(customName || _deriveStemFromClipName(movedClips[0].name));
+  const newGroup = {
+    id: newId,
+    output_name: newId + ".mp4",
+    clips: movedClips,
+    count: movedClips.length,
+    already_exists: false,
+    status_hint: "incomplete",
+    expected_clips: getSelectedClipCount(),
+  };
+  _refreshGroupMeta(newGroup);
+  if (isGroupReadyForCategory(newGroup)) selectedIds.add(newGroup.id);
+
+  let anchorIdx = anchorGroup ? scannedGroups.indexOf(anchorGroup) : -1;
+  for (let i = scannedGroups.length - 1; i >= 0; i--) {
+    const g = scannedGroups[i];
+    if (touchedGroups.has(g)) {
+      if (g.clips.length === 0 && !g.is_manual_empty) {
+        selectedIds.delete(g.id);
+        if (i <= anchorIdx) anchorIdx--;
+        scannedGroups.splice(i, 1);
+      } else {
+        _refreshGroupMeta(g);
+      }
+    }
+  }
+  const insertPos = anchorIdx >= 0 ? Math.min(scannedGroups.length, anchorIdx + 1) : 0;
+  scannedGroups.splice(insertPos, 0, newGroup);
+  selectedClipPaths.clear();
+  heldClip = null;
+  renderGroups(lastScanMeta);
+}
+function splitSelectedFromGroup(gIdx) {
+  const g = scannedGroups[gIdx];
+  if (!g) return;
+  const paths = g.clips.filter(c => selectedClipPaths.has(c.path)).map(c => c.path);
+  if (!paths.length) return;
+  _splitClipPathsToNewGroup(paths, "", g);
+}
+function createNewMergeGroup(afterGIdx = -1) {
+  _pruneSelectedClips();
+  const selList = _getSelectedClipsOrdered();
+  const anchorGroup = (afterGIdx >= 0 && scannedGroups[afterGIdx]) ? scannedGroups[afterGIdx] : (selList.length ? selList[0].group : null);
+  const defBase = selList.length
+    ? _deriveStemFromClipName(selList[0].clip.name)
+    : (anchorGroup ? `${anchorGroup.id} - món 2` : `Món mới ${scannedGroups.length + 1}`);
+  const defName = _makeUniqueGroupId(defBase);
+  const msg = selList.length
+    ? `Đặt tên cho mục mới (sẽ tách ngay ${selList.length} clip đang chọn sang mục mới này):`
+    : `Đặt tên cho mục/món mới (tạo xong bạn kéo thả 1 hoặc nhiều clip vào mục này):`;
+  const raw = prompt(msg, defName);
+  if (raw === null) return;
+  const finalId = _makeUniqueGroupId(raw.trim() || defName);
+  if (selList.length) {
+    _splitClipPathsToNewGroup(selList.map(x => x.clip.path), finalId, anchorGroup);
+    return;
+  }
+  const newGroup = {
+    id: finalId,
+    output_name: finalId + ".mp4",
+    clips: [],
+    count: 0,
+    already_exists: false,
+    is_manual_empty: true,
+    status_hint: "incomplete",
+    expected_clips: getSelectedClipCount(),
+  };
+  const insertPos = (afterGIdx >= 0 && afterGIdx < scannedGroups.length) ? (afterGIdx + 1) : 0;
+  scannedGroups.splice(insertPos, 0, newGroup);
+  renderGroups(lastScanMeta);
+  if (insertPos === 0) {
+    const rs = document.getElementById("batchRightScroll");
+    const gl = document.getElementById("groupList");
+    if (rs) rs.scrollTop = 0;
+    if (gl) gl.scrollTop = 0;
+  }
+}
 let dragPointerY = null;
 let dragAutoScrollRaf = null;
 let scanNonce = Date.now();
@@ -3666,6 +3875,7 @@ function onClipCountChange() {
 }
 
 function minRequiredClips() {
+  if (currentCategory === "food" || (lastScanMeta && (lastScanMeta.group_by === "food" || lastScanMeta.group_by === "food_name"))) return 2;
   return getSelectedClipCount();
 }
 
@@ -3931,6 +4141,8 @@ async function clearAllMergeWorkspace() {
   scannedGroups = [];
   if (typeof scannedAllFiles !== "undefined") scannedAllFiles = [];
   selectedIds = new Set();
+  selectedClipPaths.clear();
+  lastClickedClip = null;
   lastScanMeta = { total_files: 0, group_by: (lastScanMeta && lastScanMeta.group_by) || "name" };
   lastOutputDir = "";
   srcEl.value = "";
@@ -4179,10 +4391,17 @@ function renderGroups(data) {
           <button class="pill-btn" title="Bỏ clip này khỏi bộ" onclick="removeGroupClip(${gIdx},${idx})">✕</button>
         </span>`
       ).join("");
+      _pruneSelectedClips();
+      const selTotal = selectedClipPaths.size;
+      const selInThis = g.clips.filter(c => selectedClipPaths.has(c.path)).length;
+      const canDropMultiHere = selTotal > 0 && (selInThis < selTotal || g.clips.length === 0);
       const isHeldGroup = !!(heldClip && heldClip.kind === "group" && heldClip.gIdx === gIdx);
-      const dropHeldBtnCompact = (heldClip && heldClip.gIdx !== gIdx)
-        ? `<button class="drop-here-btn" onclick="dropHeldClipToGroup(${gIdx})">${heldClip.kind === "group" ? "📥 Gộp cả bộ vào đây" : "📥 Thả ảnh vào đây"}</button>`
-        : "";
+      const dropHeldBtnCompact = (heldClip && heldClip.kind === "group" && heldClip.gIdx !== gIdx)
+        ? `<button class="drop-here-btn" onclick="dropHeldClipToGroup(${gIdx})">📥 Gộp cả bộ vào đây</button>`
+        : (canDropMultiHere ? `<button class="drop-here-btn" onclick="dropHeldClipToGroup(${gIdx})">📥 Thả ${selTotal} clip vào đây</button>` : "");
+      const splitThisBtnCompact = (selInThis > 0 && g.clips.length > selInThis)
+        ? `<button class="small soft-warm" style="padding:4px 8px; font-size:11.5px; font-weight:700;" onclick="splitSelectedFromGroup(${gIdx})">✂️ Tách ${selInThis} clip → mục mới</button>`
+        : `<button class="small" style="padding:4px 8px; font-size:11.5px;" onclick="createNewMergeGroup(${gIdx})" title="Tạo thêm 1 mục mới ngay bên dưới mục này">➕ Mục mới</button>`;
       return `
         <div class="group-item ${isHeldGroup ? "is-held-group" : ""}"
              ondragover="onBatchGroupDragOver(event,${gIdx})"
@@ -4200,7 +4419,8 @@ function renderGroups(data) {
           <div class="clip-pills">${pills}</div>
           <div class="row" style="gap:6px; justify-content:flex-end;">
             ${dropHeldBtnCompact}
-            <button class="small ${isHeldGroup ? "primary" : ""}" style="padding:4px 8px; font-size:11.5px;" title="Giữ cả cụm bộ này rồi lăn chuột lên/xuống để gộp vào bộ khác" onclick="toggleHoldGroup(${gIdx})">${isHeldGroup ? "✋ Đang giữ" : "✋ Gộp bộ"}</button>
+            ${splitThisBtnCompact}
+            ${!g.clips.length ? `<button class="small danger" style="padding:4px 8px; font-size:11.5px;" onclick="removeEmptyMergeGroup(${gIdx})">🗑 Xoá mục</button>` : `<button class="small ${isHeldGroup ? "primary" : ""}" style="padding:4px 8px; font-size:11.5px;" title="Giữ cả cụm bộ này rồi lăn chuột lên/xuống để gộp vào bộ khác" onclick="toggleHoldGroup(${gIdx})">${isHeldGroup ? "✋ Đang giữ" : "✋ Gộp bộ"}</button>`}
             ${g.clips.length ? `<button class="small soft-matcha" style="padding:4px 9px; font-size:11.5px;" title="Nghe lần lượt 1→2→3 trước khi ghép" onclick="previewBatchGroup(${gIdx},0)">🔊 Nghe thử</button>` : ""}
             ${badge}
           </div>
@@ -4212,18 +4432,19 @@ function renderGroups(data) {
       const isHookWinner = (idx === 0 && c.hook_score);
       const numLabel = isHookWinner ? `🔥 1 • ${c.hook_score}đ` : String(idx + 1);
       const isPlaying = (_currentPlayingPath() === c.path);
-      const isHeld = !!(heldClip && heldClip.kind === "clip" && heldClip.gIdx === gIdx && heldClip.cIdx === idx);
+      const isHeld = selectedClipPaths.has(c.path);
       return `
         <div class="gv-clip ${isHookWinner ? "hook-best" : ""} ${isPlaying ? "now-playing" : ""} ${isHeld ? "is-held" : ""}" draggable="true"
              data-clip-path="${escapeHtml(c.path)}"
-             title="Kéo thả lên/xuống để chuyển bộ (tự cuộn sát mép) • Hoặc bấm ✋ để giữ ảnh và cuộn chuột tự do • ${escapeHtml(c.name)}"
+             title="Bấm vào ảnh để chọn nhiều clip cùng lúc (Shift+Click chọn dải) rồi kéo thả cả cụm sang mục khác • ${escapeHtml(c.name)}"
+             onclick="onClipCardClick(event,${gIdx},${idx},false)"
              ondragstart="onBatchClipDragStart(event,${gIdx},${idx})"
              ondragend="onAnyDragEnd(event)"
              ondragover="onBatchClipDragOver(event,${gIdx},${idx})"
              ondrop="onBatchClipDrop(event,${gIdx},${idx})">
-          <div class="gv-num ${isHookWinner ? "hook-badge" : ""}">${numLabel}</div>
+          <div class="gv-num ${isHookWinner ? "hook-badge" : ""}">${isHeld ? "✓ " + (idx + 1) : numLabel}</div>
           <div class="gv-actions">
-            <button class="gv-act-btn hold ${isHeld ? "active" : ""}" title="${isHeld ? "Đang giữ ảnh này (bấm để bỏ)" : "Giữ ảnh này để cuộn chuột lên/xuống rồi thả vào bộ khác"}" onclick="event.stopPropagation();toggleHoldClip(${gIdx},${idx})">✋</button>
+            <button class="gv-act-btn hold ${isHeld ? "active" : ""}" title="${isHeld ? "Đang chọn clip này (bấm để bỏ chọn)" : "Chọn clip này (chọn nhiều clip cùng lúc rồi kéo hoặc thả sang mục khác)"}" onclick="event.stopPropagation();onClipCardClick(event,${gIdx},${idx},true)">${isHeld ? "✓" : "✋"}</button>
             ${gIdx > 0 ? `<button class="gv-act-btn" title="Chuyển clip này lên bộ phía trên" onclick="event.stopPropagation();moveClipToAdjacentGroup(${gIdx},${idx},-1)">↑</button>` : ""}
             ${gIdx < scannedGroups.length - 1 ? `<button class="gv-act-btn" title="Chuyển clip này xuống bộ phía dưới" onclick="event.stopPropagation();moveClipToAdjacentGroup(${gIdx},${idx},1)">↓</button>` : ""}
             ${idx > 0 ? `<button class="gv-act-btn" title="Đẩy sang trái" onclick="event.stopPropagation();moveGroupClip(${gIdx},${idx},-1)">←</button>` : ""}
@@ -4237,9 +4458,19 @@ function renderGroups(data) {
       `;
     }).join("");
 
+    _pruneSelectedClips();
+    const selTotal = selectedClipPaths.size;
+    const selInThis = g.clips.filter(c => selectedClipPaths.has(c.path)).length;
+    const canDropMultiHere = selTotal > 0 && (selInThis < selTotal || g.clips.length === 0);
     const isHeldGroup = !!(heldClip && heldClip.kind === "group" && heldClip.gIdx === gIdx);
-    const dropHeldBtn = (heldClip && heldClip.gIdx !== gIdx)
-      ? `<button class="drop-here-btn" onclick="dropHeldClipToGroup(${gIdx})">${heldClip.kind === "group" ? "📥 Gộp cả bộ vào đây" : "📥 Thả ảnh vào bộ này"}</button>`
+    const dropHeldBtn = (heldClip && heldClip.kind === "group" && heldClip.gIdx !== gIdx)
+      ? `<button class="drop-here-btn" onclick="dropHeldClipToGroup(${gIdx})">📥 Gộp cả bộ vào đây</button>`
+      : (canDropMultiHere ? `<button class="drop-here-btn" onclick="dropHeldClipToGroup(${gIdx})">📥 Thả ${selTotal} clip vào mục này</button>` : "");
+    const splitThisBtn = (selInThis > 0 && g.clips.length > selInThis)
+      ? `<button class="small soft-warm" style="padding:4px 9px; font-size:11.5px; font-weight:700;" onclick="splitSelectedFromGroup(${gIdx})" title="Tách ngay ${selInThis} clip đang chọn trong mục này ra thành 1 mục mới ngay bên dưới!">✂️ Tách ${selInThis} clip → mục mới</button>`
+      : `<button class="small" style="padding:4px 9px; font-size:11.5px;" onclick="createNewMergeGroup(${gIdx})" title="Tạo thêm 1 mục mới ngay bên dưới mục này để kéo thả các clip bị gom sai sang">➕ Tạo mục mới</button>`;
+    const emptyZoneHtml = !g.clips.length
+      ? `<div style="grid-column:1/-1; padding:22px 16px; border:1.5px dashed rgba(110,231,183,0.4); border-radius:10px; text-align:center; color:#93c5fd; font-size:12.5px; background:rgba(15,23,42,0.45);">📥 <b>Mục mới đang trống</b> — Bấm chọn nhiều clip ở mục khác rồi kéo thả cả cụm vào đây (hoặc bấm <b>📥 Thả clip vào mục này</b> ở góc phải trên)</div>`
       : "";
 
     return `
@@ -4261,14 +4492,15 @@ function renderGroups(data) {
               <span style="font-size:11.5px; color:var(--muted); margin-left:4px;">→ ${escapeHtml(g.output_name)}</span>
             </div>
           </div>
-          <div class="row" style="gap:7px;">
+          <div class="row" style="gap:7px; flex-wrap:wrap;">
             ${dropHeldBtn}
-            <button class="small ${isHeldGroup ? "primary" : ""}" style="padding:4px 9px; font-size:11.5px;" title="Giữ cả cụm bộ này rồi lăn chuột lên/xuống để gộp vào bộ khác" onclick="toggleHoldGroup(${gIdx})">${isHeldGroup ? "✋ Đang giữ cả bộ" : "✋ Gộp bộ"}</button>
+            ${splitThisBtn}
+            ${!g.clips.length ? `<button class="small danger" style="padding:4px 9px; font-size:11.5px;" onclick="removeEmptyMergeGroup(${gIdx})">🗑 Xoá mục trống</button>` : `<button class="small ${isHeldGroup ? "primary" : ""}" style="padding:4px 9px; font-size:11.5px;" title="Giữ cả cụm bộ này rồi lăn chuột lên/xuống để gộp vào bộ khác" onclick="toggleHoldGroup(${gIdx})">${isHeldGroup ? "✋ Đang giữ cả bộ" : "✋ Gộp bộ"}</button>`}
             ${g.clips.length ? `<button class="small soft-matcha" style="padding:4px 10px; font-size:11.5px;" title="Nghe thử nối tiếp toàn bộ clip trong bộ này (kèm nhạc nền nếu có)" onclick="previewBatchGroup(${gIdx},0)">🔊 Nghe thử ${g.clips.length > 1 ? "1→" + g.clips.length : ""}</button>` : ""}
             ${badge}
           </div>
         </div>
-        <div class="group-visual-grid">${cards}</div>
+        <div class="group-visual-grid">${cards || emptyZoneHtml}</div>
       </div>
     `;
   }).join("");
@@ -4284,7 +4516,7 @@ function renderGroups(data) {
 function _refreshGroupMeta(g) {
   g.count = g.clips.length;
   const exp = minRequiredClips();
-  if (lastScanMeta.group_by === "food") {
+  if (currentCategory === "food" || lastScanMeta.group_by === "food" || lastScanMeta.group_by === "food_name") {
     g.expected_clips = Math.max(2, g.count);
     g.status_hint = g.count >= 2 ? "ready" : "incomplete";
   } else {
@@ -4403,70 +4635,58 @@ document.addEventListener("drag", (ev) => {
 document.addEventListener("drop", () => { stopDragAutoScroll(); }, true);
 document.addEventListener("dragend", () => { stopDragAutoScroll(); }, true);
 document.addEventListener("keydown", (ev) => {
-  if (ev.key === "Escape" && heldClip) cancelHoldClip();
+  if (ev.key === "Escape" && (heldClip || selectedClipPaths.size)) cancelHoldClip();
 });
 
 function syncHoldDockUI() {
   const dock = document.getElementById("holdDock");
   if (!dock) return;
-  if (!heldClip) {
-    dock.classList.add("hidden");
-    return;
-  }
-  const g = scannedGroups[heldClip.gIdx];
+  _pruneSelectedClips();
   const splitBtn = document.getElementById("holdDockSplitBtn");
-  if (heldClip.kind === "group") {
-    if (!g || !g.clips.length) {
-      heldClip = null;
-      dock.classList.add("hidden");
-      return;
-    }
+  if (heldClip && heldClip.kind === "group") {
+    const g = scannedGroups[heldClip.gIdx];
+    if (!g || !g.clips.length) { heldClip = null; dock.classList.add("hidden"); return; }
     document.getElementById("holdDockThumb").src = thumbUrl(g.clips[0].path);
     document.getElementById("holdDockTitle").textContent = `✋ Đang giữ CẢ BỘ: ${g.id} (${g.clips.length} clip)`;
     if (splitBtn) splitBtn.classList.add("hidden");
     dock.classList.remove("hidden");
     return;
   }
-  const c = g && g.clips[heldClip.cIdx];
-  if (!c) {
-    heldClip = null;
+  const selList = _getSelectedClipsOrdered();
+  if (!selList.length) {
     dock.classList.add("hidden");
     return;
   }
-  document.getElementById("holdDockThumb").src = thumbUrl(c.path);
-  document.getElementById("holdDockTitle").textContent = `✋ Đang giữ ảnh: ${c.name} (từ ${g.id})`;
-  if (splitBtn) splitBtn.classList.remove("hidden");
+  document.getElementById("holdDockThumb").src = thumbUrl(selList[0].clip.path);
+  document.getElementById("holdDockTitle").textContent = selList.length > 1
+    ? `✋ Đang chọn ${selList.length} clip (kéo 1 tấm là đi cả ${selList.length} tấm!)`
+    : `✋ Đang chọn: ${selList[0].clip.name} (bấm thêm ảnh khác để chọn nhiều tấm)`;
+  if (splitBtn) {
+    splitBtn.classList.remove("hidden");
+    splitBtn.textContent = selList.length > 1 ? `➕ Tách ${selList.length} clip → mục mới` : "➕ Tách mục mới";
+  }
   dock.classList.remove("hidden");
 }
-
 function toggleHoldClip(gIdx, cIdx) {
-  if (heldClip && heldClip.kind === "clip" && heldClip.gIdx === gIdx && heldClip.cIdx === cIdx) {
-    heldClip = null;
-  } else {
-    heldClip = { kind: "clip", gIdx, cIdx };
-  }
-  renderGroups(lastScanMeta);
+  onClipCardClick(null, gIdx, cIdx, true);
 }
-
 function toggleHoldGroup(gIdx) {
-  if (heldClip && heldClip.kind === "group" && heldClip.gIdx === gIdx) {
-    heldClip = null;
-  } else {
-    heldClip = { kind: "group", gIdx };
-  }
+  selectedClipPaths.clear();
+  heldClip = (heldClip && heldClip.kind === "group" && heldClip.gIdx === gIdx) ? null : { kind: "group", gIdx };
   renderGroups(lastScanMeta);
 }
-
 function cancelHoldClip() {
   heldClip = null;
+  selectedClipPaths.clear();
+  lastClickedClip = null;
   renderGroups(lastScanMeta);
 }
-
 function _applyBatchGroupMerge(srcGIdx, dstGIdx) {
   if (srcGIdx === dstGIdx) return;
   const srcGroup = scannedGroups[srcGIdx];
   const dstGroup = scannedGroups[dstGIdx];
   if (!srcGroup || !dstGroup || !srcGroup.clips.length) return;
+  dstGroup.is_manual_empty = false;
   dstGroup.clips.push(...srcGroup.clips);
   _refreshGroupMeta(dstGroup);
   if (isGroupReadyForCategory(dstGroup)) selectedIds.add(dstGroup.id);
@@ -4474,70 +4694,55 @@ function _applyBatchGroupMerge(srcGIdx, dstGIdx) {
   scannedGroups.splice(srcGIdx, 1);
   renderGroups(lastScanMeta);
 }
-
 function dropHeldClipToGroup(targetGIdx) {
-  if (!heldClip) return;
-  const held = heldClip;
-  heldClip = null;
-  if (held.kind === "group") {
+  if (heldClip && heldClip.kind === "group") {
+    const held = heldClip;
+    heldClip = null;
     _applyBatchGroupMerge(held.gIdx, targetGIdx);
-  } else {
-    _applyBatchClipTransfer(held.gIdx, held.cIdx, targetGIdx, null);
-  }
-}
-
-function splitHeldClipToNewGroup() {
-  if (!heldClip) return;
-  const { gIdx, cIdx } = heldClip;
-  heldClip = null;
-  const srcGroup = scannedGroups[gIdx];
-  if (!srcGroup || srcGroup.clips.length <= 1) {
-    renderGroups(lastScanMeta);
     return;
   }
-  const [moved] = srcGroup.clips.splice(cIdx, 1);
-  _refreshGroupMeta(srcGroup);
-  const rawStem = moved.name.replace(/\.[^.]+$/, "").replace(/[-_]\s*\d+(?:\s*\(\d+\))?$/, "").trim() || "bo_moi";
-  const existing = new Set(scannedGroups.map(g => g.id.toLowerCase()));
-  let newId = rawStem;
-  let k = 2;
-  while (existing.has(newId.toLowerCase())) newId = `${rawStem} (${k++})`;
-  scannedGroups.unshift({
-    id: newId,
-    output_name: newId + ".mp4",
-    clips: [moved],
-    count: 1,
-    already_exists: false,
-    status_hint: "incomplete",
-    expected_clips: getSelectedClipCount(),
-  });
-  renderGroups(lastScanMeta);
+  const selList = _getSelectedClipsOrdered();
+  if (!selList.length) return;
+  _transferClipPathsToGroup(selList.map(x => x.clip.path), targetGIdx, null);
 }
-
+function splitHeldClipToNewGroup() {
+  const selList = _getSelectedClipsOrdered();
+  if (!selList.length) return;
+  _splitClipPathsToNewGroup(selList.map(x => x.clip.path), "", selList[0].group);
+}
 function autoScrollGroupList(ev) {
   if (!dragState) return;
   if (typeof ev.clientY === "number" && ev.clientY > 0) dragPointerY = ev.clientY;
 }
-
 function onBatchClipDragStart(ev, gIdx, cIdx) {
-  if (ev.target && ev.target.closest && ev.target.closest("button")) {
-    ev.preventDefault();
-    return;
-  }
-  heldClip = null;
-  syncHoldDockUI();
-  dragState = { source: "batch", kind: "clip", gIdx, cIdx };
+  if (ev.target && ev.target.closest && ev.target.closest("button")) { ev.preventDefault(); return; }
+  const g = scannedGroups[gIdx];
+  const c = g && g.clips[cIdx];
+  if (!c) return;
+  if (heldClip && heldClip.kind === "group") heldClip = null;
+  _pruneSelectedClips();
+  const paths = (selectedClipPaths.has(c.path) && selectedClipPaths.size > 1)
+    ? _getSelectedClipsOrdered().map(x => x.clip.path)
+    : [c.path];
+  dragState = { source: "batch", kind: paths.length > 1 ? "multiclip" : "clip", gIdx, cIdx, paths };
   dragPointerY = ev.clientY || null;
   ev.dataTransfer.effectAllowed = "move";
-  try { ev.dataTransfer.setData("text/plain", `batch:${gIdx}:${cIdx}`); } catch (e) {}
-  ev.currentTarget.classList.add("is-dragging");
+  try { ev.dataTransfer.setData("text/plain", `batch:${gIdx}:${cIdx}:${paths.length}`); } catch (e) {}
+  if (paths.length > 1) {
+    const pSet = new Set(paths);
+    document.querySelectorAll(".gv-clip").forEach(el => {
+      if (pSet.has(el.getAttribute("data-clip-path"))) el.classList.add("is-dragging");
+    });
+  } else {
+    ev.currentTarget.classList.add("is-dragging");
+  }
   const sz = document.getElementById("splitDropZone");
   if (sz) sz.classList.add("dragging-active");
   startDragAutoScroll();
 }
-
 function onBatchGroupDragStart(ev, gIdx) {
   heldClip = null;
+  selectedClipPaths.clear();
   syncHoldDockUI();
   dragState = { source: "batch", kind: "group", gIdx };
   dragPointerY = ev.clientY || null;
@@ -4547,13 +4752,11 @@ function onBatchGroupDragStart(ev, gIdx) {
   if (card) card.classList.add("is-dragging");
   startDragAutoScroll();
 }
-
 function onAnyDragEnd() {
   dragState = null;
   stopDragAutoScroll();
   clearDragHighlights();
 }
-
 function moveClipToAdjacentGroup(gIdx, cIdx, delta) {
   const dstGIdx = gIdx + delta;
   if (dstGIdx < 0 || dstGIdx >= scannedGroups.length) return;
@@ -4618,7 +4821,7 @@ function _applyBatchClipTransfer(srcGIdx, srcCIdx, dstGIdx, dstCIdx) {
 }
 
 function onBatchClipDrop(ev, targetGIdx, targetCIdx) {
-  if (!dragState || dragState.source !== "batch") return;
+  if (!dragState || (dragState.source && dragState.source !== "batch")) return;
   ev.preventDefault();
   ev.stopPropagation();
   const st = dragState;
@@ -4627,13 +4830,15 @@ function onBatchClipDrop(ev, targetGIdx, targetCIdx) {
   clearDragHighlights();
   if (st.kind === "group") {
     _applyBatchGroupMerge(st.gIdx, targetGIdx);
+  } else if (st.paths && st.paths.length > 1) {
+    _transferClipPathsToGroup(st.paths, targetGIdx, targetCIdx);
   } else {
+    selectedClipPaths.clear();
     _applyBatchClipTransfer(st.gIdx, st.cIdx, targetGIdx, targetCIdx);
   }
 }
-
 function onBatchGroupDrop(ev, targetGIdx) {
-  if (!dragState || dragState.source !== "batch") return;
+  if (!dragState || (dragState.source && dragState.source !== "batch")) return;
   ev.preventDefault();
   ev.stopPropagation();
   const st = dragState;
@@ -4642,55 +4847,34 @@ function onBatchGroupDrop(ev, targetGIdx) {
   clearDragHighlights();
   if (st.kind === "group") {
     _applyBatchGroupMerge(st.gIdx, targetGIdx);
+  } else if (st.paths && st.paths.length > 1) {
+    _transferClipPathsToGroup(st.paths, targetGIdx, null);
   } else {
+    selectedClipPaths.clear();
     _applyBatchClipTransfer(st.gIdx, st.cIdx, targetGIdx, null);
   }
 }
-
 function onSplitZoneDragOver(ev) {
-  if (!dragState || dragState.source !== "batch" || dragState.kind === "group") return;
+  if (!dragState || (dragState.source && dragState.source !== "batch") || dragState.kind === "group") return;
   ev.preventDefault();
   ev.dataTransfer.dropEffect = "move";
   ev.currentTarget.classList.add("drag-over-new");
 }
-
 function onSplitZoneDragLeave(ev) {
   ev.currentTarget.classList.remove("drag-over-new");
 }
-
 function onSplitZoneDrop(ev) {
-  if (!dragState || dragState.source !== "batch" || dragState.kind === "group") return;
+  if (!dragState || (dragState.source && dragState.source !== "batch") || dragState.kind === "group") return;
   ev.preventDefault();
   ev.stopPropagation();
-  const { gIdx, cIdx } = dragState;
+  const st = dragState;
   dragState = null;
   stopDragAutoScroll();
   clearDragHighlights();
-
-  const srcGroup = scannedGroups[gIdx];
-  if (!srcGroup || srcGroup.clips.length <= 1) return;
-  const [moved] = srcGroup.clips.splice(cIdx, 1);
-  _refreshGroupMeta(srcGroup);
-
-  const rawStem = moved.name.replace(/\.[^.]+$/, "").replace(/[-_]\s*\d+(?:\s*\(\d+\))?$/, "").trim() || "bo_moi";
-  const existing = new Set(scannedGroups.map(g => g.id.toLowerCase()));
-  let newId = rawStem;
-  let k = 2;
-  while (existing.has(newId.toLowerCase())) {
-    newId = `${rawStem} (${k++})`;
-  }
-  scannedGroups.unshift({
-    id: newId,
-    output_name: newId + ".mp4",
-    clips: [moved],
-    count: 1,
-    already_exists: false,
-    status_hint: "incomplete",
-    expected_clips: getSelectedClipCount(),
-  });
-  renderGroups(lastScanMeta);
+  const paths = (st.paths && st.paths.length) ? st.paths : ((scannedGroups[st.gIdx] && scannedGroups[st.gIdx].clips[st.cIdx]) ? [scannedGroups[st.gIdx].clips[st.cIdx].path] : []);
+  if (!paths.length) return;
+  _splitClipPathsToNewGroup(paths, "", scannedGroups[st.gIdx] || null);
 }
-
 function moveGroupClip(gIdx, cIdx, delta) {
   const g = scannedGroups[gIdx];
   const target = cIdx + delta;
@@ -5222,8 +5406,9 @@ function _teleEtaText(s) {
   return txt;
 }
 function updateBatchButton() {
-  const topClr = document.getElementById("clearAllTopBtn");
-  if (topClr) topClr.classList.toggle("hidden", !(typeof scannedGroups !== "undefined" && scannedGroups && scannedGroups.length));
+  const hasGroups = Boolean(typeof scannedGroups !== "undefined" && scannedGroups && scannedGroups.length);
+  const topClr = document.getElementById("clearAllTopBtn"); if (topClr) topClr.classList.toggle("hidden", !hasGroups);
+  const topNew = document.getElementById("newGroupTopBtn"); if (topNew) topNew.classList.toggle("hidden", !hasGroups);
   const btn = document.getElementById("startBatchBtn");
   if (!btn || mergeWasRunning) return;
   const n = selectedIds.size;

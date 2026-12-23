@@ -1,12 +1,12 @@
 {
-  "version": "9.56",
-  "updated_at": "2026-12-22 22:02:52",
-  "notes": "Tab Tạo Video Grok: chạy chung nhiều loại (Đồ bộ + Đồ ngủ + Áo lẻ + Đầm tiệc) trong cùng 1 mẻ — bấm '🔀 Đổi loại từ #X ↓' ngay tại dòng muốn tách (ví dụ từ dòng #35 trở xuống đổi sang Đồ ngủ, các dòng trên giữ nguyên Đồ bộ), hoặc bấm '📁 Nối thêm thư mục / ➕ Nối thêm ảnh' ngay trong popup từng gói.",
+  "version": "9.57",
+  "updated_at": "2026-12-23 14:09:10",
+  "notes": "Tab Ghép Clip: chọn & kéo thả cùng lúc NHIỀU clip (bấm chọn nhiều tấm hoặc Shift+Click chọn cả dải rồi kéo 1 lần đi cả cụm); thêm nút '➕ Tạo mục mới' và '✂️ Tách X clip → mục mới' ngay trên từng bộ để tách nhanh khi 2 món đồ ăn bị gom chung.",
   "files": [
     {
       "name": "app.py",
-      "size": 462691,
-      "sha256": "d7db4060d9cc5fe3faff749b1ed546e8314283472aef213980cca0c92161cf6f"
+      "size": 474022,
+      "sha256": "143b368db43cba2de059f7346787d1f61d629f3687a592fa0cdad4feb7d03d8a"
     },
     {
       "name": "merger.py",
