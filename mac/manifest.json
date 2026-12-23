@@ -1,12 +1,12 @@
 {
-  "version": "9.57",
-  "updated_at": "2026-12-23 14:09:10",
-  "notes": "Tab Ghép Clip: chọn & kéo thả cùng lúc NHIỀU clip (bấm chọn nhiều tấm hoặc Shift+Click chọn cả dải rồi kéo 1 lần đi cả cụm); thêm nút '➕ Tạo mục mới' và '✂️ Tách X clip → mục mới' ngay trên từng bộ để tách nhanh khi 2 món đồ ăn bị gom chung.",
+  "version": "9.58",
+  "updated_at": "2026-12-23 14:17:04",
+  "notes": "Sửa dứt điểm lỗi 'Alert: Load failed' khi bấm chọn nhiều ảnh / chọn thư mục trên App Native (do WKWebView tự ngắt kết nối sau 60 giây khi bạn đang lựa ảnh trong Finder — chuyển sang cơ chế chọn file bất đồng bộ không giới hạn thời gian lựa ảnh).",
   "files": [
     {
       "name": "app.py",
-      "size": 474022,
-      "sha256": "143b368db43cba2de059f7346787d1f61d629f3687a592fa0cdad4feb7d03d8a"
+      "size": 478364,
+      "sha256": "797db0b22055c2d229b8e5dbd79c215b44ff5bdd0bcc0f1c366dcf836005d493"
     },
     {
       "name": "merger.py",

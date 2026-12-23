@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.57"
+APP_VERSION = "9.58"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -371,6 +371,70 @@ TELE_WEB = TelegramWebQueue(notify_fn=_notify_with_error_sound)
 TELE_PW = TelegramPlaywrightQueue(notify_fn=_notify_with_error_sound)
 CGPT_EXT_DIR = APP_DIR / "GhepClip-ChatGPT-Extension"
 SERVER_REF: List[ThreadingHTTPServer] = []
+
+
+
+_PICKER_LOCK = threading.Lock()
+_PICKER_JOBS: Dict[str, Dict[str, Any]] = {}
+_ACTIVE_PICKER_ID: str = ""
+
+
+def _start_async_picker(endpoint: str, prompt_text: str) -> str:
+    global _ACTIVE_PICKER_ID
+    with _PICKER_LOCK:
+        if _ACTIVE_PICKER_ID and _ACTIVE_PICKER_ID in _PICKER_JOBS:
+            cur = _PICKER_JOBS[_ACTIVE_PICKER_ID]
+            if not cur.get("done") and cur.get("endpoint") == endpoint:
+                return _ACTIVE_PICKER_ID
+        jid = f"pk_{int(time.time() * 1000)}_{len(_PICKER_JOBS) + 1}"
+        if len(_PICKER_JOBS) > 40:
+            for old_k in list(_PICKER_JOBS.keys())[:-15]:
+                _PICKER_JOBS.pop(old_k, None)
+        _PICKER_JOBS[jid] = {"done": False, "endpoint": endpoint, "result": None, "error": ""}
+        _ACTIVE_PICKER_ID = jid
+
+    def _worker() -> None:
+        global _ACTIVE_PICKER_ID
+        res_obj: Dict[str, Any] = {}
+        err_msg = ""
+        try:
+            if endpoint == "/api/pick_folder":
+                res_obj = {"path": pick_macos_folder(prompt_text or "Chọn thư mục") or ""}
+            elif endpoint == "/api/pick_file":
+                res_obj = {"path": pick_macos_file(prompt_text or "Chọn file video") or ""}
+            elif endpoint == "/api/pick_videos":
+                res_obj = {"paths": pick_macos_videos(prompt_text or "Chọn 1 hoặc nhiều clip cần ghép")}
+            elif endpoint == "/api/pick_audio":
+                res_obj = {"path": pick_macos_audio(prompt_text or "Chọn file nhạc nền") or ""}
+            elif endpoint == "/api/cgpt/pick_images":
+                res_obj = {"paths": pick_macos_images(prompt_text or "Chọn 1 hoặc nhiều ảnh sản phẩm")}
+            else:
+                err_msg = f"Unknown picker endpoint: {endpoint}"
+        except Exception as exc:
+            err_msg = str(exc)
+        with _PICKER_LOCK:
+            job = _PICKER_JOBS.get(jid)
+            if job is not None:
+                job["result"] = res_obj
+                job["error"] = err_msg
+                job["done"] = True
+            if _ACTIVE_PICKER_ID == jid:
+                _ACTIVE_PICKER_ID = ""
+
+    threading.Thread(target=_worker, name=f"ghepclip-picker-{jid}", daemon=True).start()
+    return jid
+
+
+def _poll_async_picker(jid: str) -> Dict[str, Any]:
+    with _PICKER_LOCK:
+        job = _PICKER_JOBS.get(jid)
+        if not job:
+            return {"done": True, "result": {}, "error": ""}
+        return {
+            "done": bool(job.get("done")),
+            "result": job.get("result") or {},
+            "error": str(job.get("error") or ""),
+        }
 
 
 def pick_macos_folder(prompt: str = "Chọn thư mục chứa clip") -> Optional[str]:
@@ -2997,7 +3061,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.57</span>
+      <span class="sv-ver" id="appVerBadge">v9.58</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -4045,14 +4109,49 @@ function thumbUrl(path) {
   return "/api/thumb?path=" + encodeURIComponent(path) + "&v=" + scanNonce;
 }
 
-async function api(path, body = null) {
+const _ASYNC_PICKER_PATHS = new Set(["/api/pick_folder", "/api/pick_file", "/api/pick_videos", "/api/pick_audio", "/api/cgpt/pick_images"]);
+async function _rawFetchJson(path, body = null) {
   const opts = body !== null
     ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
     : { method: "GET" };
-  const r = await fetch(path, opts);
-  const data = await r.json();
-  if (!r.ok) throw new Error(data.error || "Lỗi kết nối");
-  return data;
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await fetch(path, opts);
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || "Lỗi kết nối");
+      return data;
+    } catch (e) {
+      lastErr = e;
+      const msg = String((e && e.message) || e || "");
+      const isNet = msg === "Load failed" || msg.includes("Failed to fetch") || msg.includes("NetworkError");
+      if (isNet && attempt === 0) {
+        await new Promise(res => setTimeout(res, 350));
+        continue;
+      }
+      if (isNet) {
+        throw new Error("Kết nối nội bộ tạm gián đoạn — hãy bấm thử lại 1 lần nữa nhé!");
+      }
+      throw e;
+    }
+  }
+  throw lastErr;
+}
+async function api(path, body = null) {
+  if (_ASYNC_PICKER_PATHS.has(path)) {
+    const started = await _rawFetchJson("/api/picker/start", { endpoint: path, prompt: (body && body.prompt) || "" });
+    const jid = started && started.job_id;
+    if (!jid) return {};
+    while (true) {
+      await new Promise(res => setTimeout(res, 350));
+      const st = await _rawFetchJson("/api/picker/poll", { job_id: jid });
+      if (st && st.done) {
+        if (st.error) throw new Error(st.error);
+        return st.result || {};
+      }
+    }
+  }
+  return _rawFetchJson(path, body);
 }
 
 function switchTab(name) {
@@ -9011,6 +9110,16 @@ class GhepClipHandler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         try:
             body = self._read_json()
+
+            if parsed.path == "/api/picker/start":
+                ep = str(body.get("endpoint") or "")
+                pr = str(body.get("prompt") or "")
+                self._send_json({"job_id": _start_async_picker(ep, pr)})
+                return
+
+            if parsed.path == "/api/picker/poll":
+                self._send_json(_poll_async_picker(str(body.get("job_id") or "")))
+                return
 
             if parsed.path == "/api/pick_folder":
                 path = pick_macos_folder(str(body.get("prompt") or "Chọn thư mục"))
