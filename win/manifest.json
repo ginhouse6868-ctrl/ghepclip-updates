@@ -1,12 +1,12 @@
 {
-  "version": "9.78",
-  "updated_at": "2026-12-25 17:08:09",
-  "notes": "v9.78: Extension v1.6.1 luon mo Cuoc tro chuyen moi cho moi tam Flow + tai ban net 1K+ + chong luu nham anh goc",
+  "version": "9.79",
+  "updated_at": "2026-12-25 17:16:24",
+  "notes": "v9.79: Extension v1.6.2 sua loi return som, luon bam + Cuoc tro chuyen truoc moi tam anh Flow",
   "files": [
     {
       "name": "app.py",
       "size": 424202,
-      "sha256": "2c0c299c5c54a60befa23b09dc9c950f5bfdde25302fd00a856665c095f1b0ee"
+      "sha256": "dad0957819dc91d417cec439959af37368e6a9e7378d1a4d7f7faa2a3c6a611b"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 133301,
-      "sha256": "cf70c90795352caa65fba3e637fa9f83205bd2216c6ac0abc6fe7407254356b1"
+      "size": 133661,
+      "sha256": "9aec84a39b34b67227343b037dcb5af7526538b53c4438481c41d902fb85df7d"
     },
     {
       "name": "tele_grok.py",
