@@ -1,12 +1,12 @@
 {
-  "version": "9.64",
-  "updated_at": "2026-12-25 15:09:58",
-  "notes": "v9.64: Extension v1.4.3 tu phat hien & bam vao doan chat moi tren cung (cham xanh) khi ChatGPT tao anh lech khung",
+  "version": "9.65",
+  "updated_at": "2026-12-25 15:28:18",
+  "notes": "v9.65: Extension v1.4.4 luon tu nhay vao doan chat tren cung co cham xanh (khong bi chan khi doi chat)",
   "files": [
     {
       "name": "app.py",
       "size": 478855,
-      "sha256": "dc64b5aeb144062265138aa684498ea890026e1e048129c22af997b00ec6e240"
+      "sha256": "67c7733bc53c8477e8fa51a5f61691064e55d65b77bd5a43404f6d3473fb4307"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 85693,
-      "sha256": "fc6adb0329f6e4bd7a8930431ce6f2b3404f59bccdacae6c5abaffb3e05286ae"
+      "size": 85613,
+      "sha256": "d612402fa2f5d1519c33397847eba94f8cd19f62b614729bdf879be9021b0a06"
     },
     {
       "name": "tele_grok.py",
