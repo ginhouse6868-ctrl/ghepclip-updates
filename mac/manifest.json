@@ -1,12 +1,12 @@
 {
-  "version": "9.86",
-  "updated_at": "2026-12-25 20:39:25",
-  "notes": "v9.86: Extension v1.6.9 nang cap link tai anh goc 1K/2K truc tiep (?w=2048 / =s0) + ghi log link neu fallback",
+  "version": "9.87",
+  "updated_at": "2026-12-25 20:45:27",
+  "notes": "v9.87: Extension v1.7.0 chuot phai len anh -> Tai xuong -> 1K (Kich thuoc goc) dung quy trinh Google Flow",
   "files": [
     {
       "name": "app.py",
       "size": 483127,
-      "sha256": "17c492ee848ff75fdfb08b609d3ec8d29bee7471d064e07dfaf8de23ed70d6d4"
+      "sha256": "e278f5b92d8dea7d8682604579be813c0cf69aab0c669ba26c233586a5cd3cc8"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 153233,
-      "sha256": "714f501aa01585d5d723a5cff4cb1946769b73704dd0f4d5eff055692232e147"
+      "size": 152929,
+      "sha256": "ae5684ad325d215aa758e4872bfdd0ebcce1210c92ff0c557ff5e2b75561fdde"
     },
     {
       "name": "tele_grok.py",
