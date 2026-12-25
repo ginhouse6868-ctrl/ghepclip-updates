@@ -1,12 +1,12 @@
 {
-  "version": "9.87",
-  "updated_at": "2026-12-25 20:45:27",
-  "notes": "v9.87: Extension v1.7.0 chuot phai len anh -> Tai xuong -> 1K (Kich thuoc goc) dung quy trinh Google Flow",
+  "version": "9.88",
+  "updated_at": "2026-12-25 21:51:24",
+  "notes": "v9.88: Extension v1.7.1 tu bam nut trang Thu lai khi Google Flow bao Da xay ra loi",
   "files": [
     {
       "name": "app.py",
       "size": 483127,
-      "sha256": "e278f5b92d8dea7d8682604579be813c0cf69aab0c669ba26c233586a5cd3cc8"
+      "sha256": "79a4212628da44aa9b672876fbbd0b2e54c5a20aa04a2b79e42f4ffe3a239f75"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 152929,
-      "sha256": "ae5684ad325d215aa758e4872bfdd0ebcce1210c92ff0c557ff5e2b75561fdde"
+      "size": 154609,
+      "sha256": "c979f4bdfbcd17afe73159718bf515db3266d28c9dbc5747459cf842913df74b"
     },
     {
       "name": "tele_grok.py",
