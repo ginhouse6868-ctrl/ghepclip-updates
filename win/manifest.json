@@ -1,12 +1,12 @@
 {
-  "version": "9.83",
-  "updated_at": "2026-12-25 18:01:55",
-  "notes": "v9.83: Extension v1.6.6 di chuot that (trusted hover) de bung nut ⋮ → 1K tai ban net goc tren Google Flow",
+  "version": "9.84",
+  "updated_at": "2026-12-25 20:19:00",
+  "notes": "v9.84: Extension v1.6.7 bat dung menuitem Tai xuong -> 1K (768x1376, ~750KB net cang) tren Google Flow",
   "files": [
     {
       "name": "app.py",
       "size": 424521,
-      "sha256": "c24d38479be16074eba532448f9c1d0f2b9e9fd36ce6f9c7c7161847c4f60c66"
+      "sha256": "494547cdbb915cfdb63bf1d9144accec4caf4d5e52316768144eefcd4a5d01c0"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 146902,
-      "sha256": "5a3963a687ffea2e1af68c34de9338652662d31776bde30a1ee9bdfcb51095c7"
+      "size": 149786,
+      "sha256": "8aa0ebb6c9a8f46219932e52f61963f6a0a5dfa2cb7aa39cd29af6c82ec1cbe1"
     },
     {
       "name": "tele_grok.py",
