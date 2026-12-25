@@ -1,12 +1,12 @@
 {
-  "version": "9.68",
-  "updated_at": "2026-12-25 16:12:53",
-  "notes": "v9.68: Sua dut diem loi JS startup nut Google Flow",
+  "version": "9.69",
+  "updated_at": "2026-12-25 16:23:01",
+  "notes": "v9.69: Extension v1.5.1 bam chuan nut mui ten trang → tren Google Flow",
   "files": [
     {
       "name": "app.py",
       "size": 424202,
-      "sha256": "caf39adb73254d762eabc075351068c9fefee4ae313fb61c6be09570bcd83dbd"
+      "sha256": "d9c66352da6e4bade6bee32e0bd7b0990389552521be48a98083a60c742955f6"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 121805,
-      "sha256": "24846e6c86592fb298c92e7b7c3bc13b146f18595930f1339b29e154d957f3f0"
+      "size": 124933,
+      "sha256": "eaa0857f7a01dae353080bc8be7315fb4a498c288f96659f891f813d8f16389d"
     },
     {
       "name": "tele_grok.py",
