@@ -1,12 +1,12 @@
 {
-  "version": "9.76",
-  "updated_at": "2026-12-25 17:01:21",
-  "notes": "v9.76: Extension v1.5.9 khong bao gio gan kem anh cu vao prompt Google Flow",
+  "version": "9.77",
+  "updated_at": "2026-12-25 17:02:40",
+  "notes": "v9.77: Extension v1.6.0 xoa sach anh cu (mo cuoc tro chuyen moi neu con sot) & khoa 100% chi gan anh moi tai len",
   "files": [
     {
       "name": "app.py",
       "size": 482754,
-      "sha256": "9ddbdbacf53a57a6b0891356b8f65cfba82452de469f62c309e99e16675ca801"
+      "sha256": "c2d203f2793f91ed77fed667f70bae8c2e1229a23b631bde474d9d3fe3685dd0"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 129817,
-      "sha256": "6dd156f934c7ede79cea7dc9258f4e0ecc21e51474ad1e062b20b2560bddd1bc"
+      "size": 132625,
+      "sha256": "6acf57ee7fd016976fbbab7a7eaa2a083baf36610e1a267760e8b1604328d558"
     },
     {
       "name": "tele_grok.py",
