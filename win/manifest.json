@@ -1,12 +1,12 @@
 {
-  "version": "9.82",
-  "updated_at": "2026-12-25 17:53:39",
-  "notes": "v9.82: Extension v1.6.5 dung click chuot that (isTrusted qua chrome.debugger) cho nut → va ⋮ → 1K tren Google Flow",
+  "version": "9.83",
+  "updated_at": "2026-12-25 18:01:55",
+  "notes": "v9.83: Extension v1.6.6 di chuot that (trusted hover) de bung nut ⋮ → 1K tai ban net goc tren Google Flow",
   "files": [
     {
       "name": "app.py",
       "size": 424521,
-      "sha256": "371cae6cb04f9d149ed564e20fa43dcd6351d8c890471fc072aae07e8e2da0dd"
+      "sha256": "c24d38479be16074eba532448f9c1d0f2b9e9fd36ce6f9c7c7161847c4f60c66"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 145530,
-      "sha256": "73153d6555179a85d21294e488d1d447b38dc48a531e4d9e4c24d63585d38d81"
+      "size": 146902,
+      "sha256": "5a3963a687ffea2e1af68c34de9338652662d31776bde30a1ee9bdfcb51095c7"
     },
     {
       "name": "tele_grok.py",
