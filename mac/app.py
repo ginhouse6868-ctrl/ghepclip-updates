@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.66"
+APP_VERSION = "9.67"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -3061,7 +3061,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.66</span>
+      <span class="sv-ver" id="appVerBadge">v9.67</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -6267,7 +6267,19 @@ let cgptHasServerSession = false;
 let cgptPromptMode = localStorage.getItem("ghepclip_cgpt_pmode") || "all";
 let cgptNextBatchNo = 1;
 let cgptEditBatchNo = 0; // 0 = typing prompt for NEXT upload batch; >0 = editing existing batch
-let cgptRotateRaw = _loadRotateRaw("ghepclip_cgpt_rotate_raw", "ghepclip_cgpt_rotate_prompts", localStorage.getItem("ghepclip_cgpt_prompt") || "");
+function _cgptPromptStorageKey() {
+  const eng = (typeof cgptEngine !== "undefined" ? cgptEngine : (localStorage.getItem("ghepclip_cgpt_engine") || "chatgpt"));
+  return eng === "flow" ? "ghepclip_flow_prompt" : _cgptPromptStorageKey();
+}
+function _cgptPresetsStorageKey() {
+  const eng = (typeof cgptEngine !== "undefined" ? cgptEngine : (localStorage.getItem("ghepclip_cgpt_engine") || "chatgpt"));
+  return eng === "flow" ? "ghepclip_flow_presets" : _cgptPresetsStorageKey();
+}
+function _cgptRotateStorageKey() {
+  const eng = (typeof cgptEngine !== "undefined" ? cgptEngine : (localStorage.getItem("ghepclip_cgpt_engine") || "chatgpt"));
+  return eng === "flow" ? "ghepclip_flow_rotate_raw" : _cgptRotateStorageKey();
+}
+let cgptRotateRaw = _loadRotateRaw(_cgptRotateStorageKey(), "ghepclip_cgpt_rotate_prompts", localStorage.getItem(_cgptPromptStorageKey()) || "");
 let _cgptLastRotateCount = 0;
 
 function cgptImageUrl(path) {
@@ -6310,7 +6322,7 @@ function setCgptPromptMode(mode) {
   if (tab) tab.classList.toggle("mode-per-image", mode === "per_image");
   const el = document.getElementById("cgptPrompt");
   if (mode === "per_batch") {
-    if (prevMode === "rotate" && el) el.value = localStorage.getItem("ghepclip_cgpt_prompt") || "";
+    if (prevMode === "rotate" && el) el.value = localStorage.getItem(_cgptPromptStorageKey()) || "";
     let maxB = 0;
     cgptImages.forEach(im => { im.rotate_slot = 0; if (im.batch_no > maxB) maxB = im.batch_no; });
     if (cgptImages.length && maxB === 0) {
@@ -6324,7 +6336,7 @@ function setCgptPromptMode(mode) {
     if (el) {
       if (!cgptRotateRaw.trim() && el.value.trim()) {
         cgptRotateRaw = el.value;
-        _saveRotateRaw("ghepclip_cgpt_rotate_raw", cgptRotateRaw);
+        _saveRotateRaw(_cgptRotateStorageKey(), cgptRotateRaw);
       }
       el.value = cgptRotateRaw;
       el.placeholder = "Dán TẤT CẢ các Prompt vào đây — mỗi Prompt cách nhau 1 dòng trống (Enter 2 lần). Ví dụ dán 10 Prompt cho 50 ảnh → app tự tách 10 Prompt và xoay vòng Ảnh 1→P1 ... Ảnh 10→P10 → Ảnh 11→P1...";
@@ -6334,7 +6346,7 @@ function setCgptPromptMode(mode) {
     }
     _applyCgptRotateToDraftRows(false);
   } else {
-    if (prevMode === "rotate" && el) el.value = localStorage.getItem("ghepclip_cgpt_prompt") || "";
+    if (prevMode === "rotate" && el) el.value = localStorage.getItem(_cgptPromptStorageKey()) || "";
     if (el) el.placeholder = "Nhập 1 câu lệnh Prompt duy nhất để áp dụng cho tất cả ảnh tải lên (kéo góc dưới phải để mở rộng)...";
     cgptEditBatchNo = 0;
     cgptImages.forEach(im => { im.rotate_slot = 0; });
@@ -6441,7 +6453,7 @@ function cloneCgptBatch1ToNew() {
 function loadCgptPromptLocal() {
   const el = document.getElementById("cgptPrompt");
   if (!el) return;
-  const saved = localStorage.getItem("ghepclip_cgpt_prompt");
+  const saved = localStorage.getItem(_cgptPromptStorageKey());
   if (saved) el.value = saved;
   renderCgptSavedPrompts();
   setCgptPromptMode(cgptPromptMode);
@@ -6449,14 +6461,14 @@ function loadCgptPromptLocal() {
 
 function saveCgptPromptLocal() {
   const el = document.getElementById("cgptPrompt");
-  if (el) localStorage.setItem("ghepclip_cgpt_prompt", el.value);
+  if (el) localStorage.setItem(_cgptPromptStorageKey(), el.value);
 }
 
 function onCgptSharedPromptInput() {
   const shared = (document.getElementById("cgptPrompt").value || "");
   if (cgptPromptMode === "rotate") {
     cgptRotateRaw = shared;
-    _saveRotateRaw("ghepclip_cgpt_rotate_raw", cgptRotateRaw);
+    _saveRotateRaw(_cgptRotateStorageKey(), cgptRotateRaw);
     _applyCgptRotateToDraftRows(false);
     updateCgptModeHintAndBatches();
     return;
@@ -6485,7 +6497,7 @@ function onCgptSharedPromptInput() {
 function applyCgptSharedPromptToAllRows() {
   if (cgptPromptMode === "rotate" && !cgptHasServerSession) {
     cgptRotateRaw = document.getElementById("cgptPrompt").value || "";
-    _saveRotateRaw("ghepclip_cgpt_rotate_raw", cgptRotateRaw);
+    _saveRotateRaw(_cgptRotateStorageKey(), cgptRotateRaw);
     if (!_getCgptRotateList().length) { alert("Hãy dán các Prompt luân phiên (cách nhau 1 dòng trống) vào ô phía trên trước."); return; }
     cgptImages.forEach(im => { im._customPrompt = false; });
     _applyCgptRotateToDraftRows(true);
@@ -6533,7 +6545,7 @@ function clearCgptPromptBox() {
 
 function _getSavedCgptPresets() {
   try {
-    const arr = JSON.parse(localStorage.getItem("ghepclip_cgpt_presets") || "[]");
+    const arr = JSON.parse(localStorage.getItem(_cgptPresetsStorageKey()) || "[]");
     if (Array.isArray(arr)) return arr;
   } catch (e) {}
   return [];
@@ -6546,7 +6558,7 @@ function saveCurrentCgptPromptPreset() {
   if (!name || !name.trim()) return;
   const list = _getSavedCgptPresets().filter(x => x.name.toLowerCase() !== name.trim().toLowerCase());
   list.unshift({ name: name.trim(), text: txt });
-  localStorage.setItem("ghepclip_cgpt_presets", JSON.stringify(list.slice(0, 15)));
+  localStorage.setItem(_cgptPresetsStorageKey(), JSON.stringify(list.slice(0, 15)));
   renderCgptSavedPrompts();
 }
 
@@ -6560,7 +6572,7 @@ function useSavedCgptPreset(idx) {
 function deleteSavedCgptPreset(idx) {
   const list = _getSavedCgptPresets();
   list.splice(idx, 1);
-  localStorage.setItem("ghepclip_cgpt_presets", JSON.stringify(list));
+  localStorage.setItem(_cgptPresetsStorageKey(), JSON.stringify(list));
   renderCgptSavedPrompts();
 }
 
@@ -6618,7 +6630,18 @@ let cgptEngine = localStorage.getItem("ghepclip_cgpt_engine") || "chatgpt";
 let cgptFlowConnected = false;
 
 function setCgptEngine(eng) {
-  cgptEngine = eng === "flow" ? "flow" : "chatgpt";
+  const nextEng = eng === "flow" ? "flow" : "chatgpt";
+  const changed = (typeof cgptEngine !== "undefined" && cgptEngine !== nextEng);
+  const el = document.getElementById("cgptPrompt");
+  if (changed && el) {
+    if (cgptPromptMode === "rotate") {
+      cgptRotateRaw = el.value || "";
+      _saveRotateRaw(_cgptRotateStorageKey(), cgptRotateRaw);
+    } else {
+      localStorage.setItem(_cgptPromptStorageKey(), el.value || "");
+    }
+  }
+  cgptEngine = nextEng;
   try { localStorage.setItem("ghepclip_cgpt_engine", cgptEngine); } catch (e) {}
   const bC = document.getElementById("cgptEngBtn_chatgpt");
   const bF = document.getElementById("cgptEngBtn_flow");
@@ -6630,6 +6653,26 @@ function setCgptEngine(eng) {
   }
   const ncSel = document.getElementById("cgptNewChatEvery");
   if (ncSel) ncSel.classList.toggle("hidden", cgptEngine === "flow");
+  if (el) {
+    el.placeholder = cgptEngine === "flow"
+      ? "Nhập câu lệnh riêng cho Google Flow (tự lưu riêng, không đè câu lệnh ChatGPT)..."
+      : "Nhập Prompt tạo ảnh ChatGPT Plus...";
+    cgptRotateRaw = _loadRotateRaw(_cgptRotateStorageKey(), "", "");
+    if (cgptPromptMode === "rotate") {
+      el.value = cgptRotateRaw || "";
+    } else {
+      el.value = localStorage.getItem(_cgptPromptStorageKey()) || "";
+    }
+    if (cgptPromptMode === "all" && !cgptHasServerSession && Array.isArray(cgptImages) && cgptImages.length) {
+      const pVal = el.value || "";
+      cgptImages.forEach((im, i) => {
+        im.prompt = pVal;
+        const rta = document.getElementById("cgptRowPrompt_" + i);
+        if (rta) rta.value = pVal;
+      });
+    }
+  }
+  if (typeof renderCgptSavedPrompts === "function") renderCgptSavedPrompts();
   _updateCgptConnBadge();
 }
 
@@ -6815,7 +6858,7 @@ async function startCgptBatch() {
   if (!cgptImages.length) { alert("Hãy bấm + Chọn ảnh hoặc + Chọn thư mục trước."); return; }
   if (cgptPromptMode === "rotate") {
     cgptRotateRaw = document.getElementById("cgptPrompt").value || "";
-    _saveRotateRaw("ghepclip_cgpt_rotate_raw", cgptRotateRaw);
+    _saveRotateRaw(_cgptRotateStorageKey(), cgptRotateRaw);
     _applyCgptRotateToDraftRows(false);
   }
   const rotList = cgptPromptMode === "rotate" ? _getCgptRotateList() : [];

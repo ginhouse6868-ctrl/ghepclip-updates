@@ -1,12 +1,12 @@
 {
-  "version": "9.66",
-  "updated_at": "2026-12-25 15:46:40",
-  "notes": "v9.66: Them che do tao anh auto Google Flow (flow.google.com) ngay trong Tab 2 + Extension v1.5.0",
+  "version": "9.67",
+  "updated_at": "2026-12-25 15:58:22",
+  "notes": "v9.67: Tach rieng o nhap Prompt & Mau da luu giua Google Flow va ChatGPT Plus",
   "files": [
     {
       "name": "app.py",
-      "size": 422568,
-      "sha256": "1765e5ca3f92a8e6e17fec01c4d4db90d1a09b3249e6de355b0bfbb7a18e5422"
+      "size": 424559,
+      "sha256": "c0359b01ffad00e2ab169df110f971685b58e41b366f2efa4bae53bdb8d49c84"
     },
     {
       "name": "merger.py",
