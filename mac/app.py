@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.65"
+APP_VERSION = "9.66"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -3061,7 +3061,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.65</span>
+      <span class="sv-ver" id="appVerBadge">v9.66</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3307,8 +3307,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <div class="sv-studio-top">
         <div class="sv-studio-head">
           <div id="cgptExtBar" class="sv-studio-conn">
+            <div class="sv-pmode-pills" style="margin-right:4px;">
+              <button id="cgptEngBtn_chatgpt" class="sv-pmode-btn active" onclick="setCgptEngine('chatgpt')" title="Tạo ảnh bằng ChatGPT Plus">🤖 ChatGPT Plus</button>
+              <button id="cgptEngBtn_flow" class="sv-pmode-btn" onclick="setCgptEngine('flow')" title="Tạo ảnh bằng Google Flow (flow.google.com)">🌊 Google Flow</button>
+            </div>
             <span id="cgptExtBadge" class="pill warn" style="font-size:11px;">⚪ Chưa nối ChatGPT Chrome</span>
-            <button class="small soft-matcha" onclick="openCgptWeb()" title="Mở cửa sổ ChatGPT riêng gọn gàng (không hiện nhiều tab Chrome)">👻 Mở ẩn ChatGPT</button>
+            <button id="cgptOpenWebBtn" class="small soft-matcha" onclick="openCgptWeb()" title="Mở cửa sổ ChatGPT / Google Flow">👻 Mở ẩn ChatGPT</button>
             <label class="check" style="font-size:11.5px; color:var(--accent); margin:0;" title="Tích để ẩn gọn cửa sổ ChatGPT chạy ngầm; bỏ tích để hiện lại ngay giữa màn hình">
               <input id="cgptHideChrome" type="checkbox" checked onchange="onToggleWorkerHide('chatgpt', this.checked)" />
               👻 Ẩn Chrome
@@ -6610,7 +6614,45 @@ async function copyCgptPromptOnly() {
   }
 }
 
+let cgptEngine = localStorage.getItem("ghepclip_cgpt_engine") || "chatgpt";
+let cgptFlowConnected = false;
+
+function setCgptEngine(eng) {
+  cgptEngine = eng === "flow" ? "flow" : "chatgpt";
+  try { localStorage.setItem("ghepclip_cgpt_engine", cgptEngine); } catch (e) {}
+  const bC = document.getElementById("cgptEngBtn_chatgpt");
+  const bF = document.getElementById("cgptEngBtn_flow");
+  if (bC) bC.classList.toggle("active", cgptEngine === "chatgpt");
+  if (bF) bF.classList.toggle("active", cgptEngine === "flow");
+  const openBtn = document.getElementById("cgptOpenWebBtn");
+  if (openBtn) {
+    openBtn.textContent = cgptEngine === "flow" ? "🌊 Mở Google Flow" : "👻 Mở ẩn ChatGPT";
+  }
+  const ncSel = document.getElementById("cgptNewChatEvery");
+  if (ncSel) ncSel.classList.toggle("hidden", cgptEngine === "flow");
+  _updateCgptConnBadge();
+}
+
+function _updateCgptConnBadge() {
+  const bar = document.getElementById("cgptExtBar");
+  const badge = document.getElementById("cgptExtBadge");
+  if (!bar || !badge) return;
+  const ok = cgptEngine === "flow" ? cgptFlowConnected : cgptExtConnected;
+  bar.classList.toggle("connected", ok);
+  badge.className = ok ? "pill ok" : "pill warn";
+  if (cgptEngine === "flow") {
+    badge.textContent = ok ? "🟢 Đã nối Google Flow" : "⚪ Chưa nối Google Flow";
+  } else {
+    badge.textContent = ok ? "🟢 Đã nối ChatGPT Plus" : "⚪ Chưa nối ChatGPT Chrome";
+  }
+}
+
 async function openCgptWeb() {
+  if (cgptEngine === "flow") {
+    window.open("https://flow.google.com/", "_blank");
+    startCgptStatusPolling();
+    return;
+  }
   const hideCb = document.getElementById("cgptHideChrome");
   const hidden = hideCb ? Boolean(hideCb.checked) : true;
   try {
@@ -6620,6 +6662,7 @@ async function openCgptWeb() {
     window.open("https://chatgpt.com/", "_blank");
   }
 }
+setTimeout(() => { try { setCgptEngine(cgptEngine); } catch (e) {} }, 50);
 
 async function onToggleWorkerHide(service, hidden) {
   try {
@@ -6782,8 +6825,10 @@ async function startCgptBatch() {
   const outDir = (document.getElementById("cgptOutFolder").value || "").trim();
   if (!outDir) { alert("Hãy chọn thư mục lưu ảnh kết quả."); return; }
   if (cgptPromptMode !== "rotate") saveCgptPromptLocal();
-  if (!cgptExtConnected) {
-    const ok = confirm("Chưa thấy cửa sổ chatgpt.com nối tiện ích Chrome.\n\nBạn vẫn muốn xếp hàng đợi sẵn (bấm '👻 Mở ẩn ChatGPT' là tự chạy ngay)?");
+  const activeConn = cgptEngine === "flow" ? cgptFlowConnected : cgptExtConnected;
+  if (!activeConn) {
+    const label = cgptEngine === "flow" ? "Google Flow (flow.google.com)" : "ChatGPT Plus (chatgpt.com)";
+    const ok = confirm(`Chưa thấy tab ${label} nối tiện ích Chrome.\n\nBạn vẫn muốn xếp hàng đợi sẵn (mở tab ${label} là tự chạy ngay)?`);
     if (!ok) return;
   }
   try {
@@ -6797,6 +6842,7 @@ async function startCgptBatch() {
       new_chat_every: Number(document.getElementById("cgptNewChatEvery").value || 8),
       skip_existing: false,
       auto_retry_end: autoRetryEl ? Boolean(autoRetryEl.checked) : true,
+      engine: cgptEngine,
     });
     startCgptStatusPolling();
   } catch (e) { alert(e.message); }
@@ -6946,12 +6992,11 @@ async function pollCgptStatus() {
   try {
     const s = await api("/api/cgpt/status");
     cgptExtConnected = Boolean(s.extension_connected);
-    const bar = document.getElementById("cgptExtBar");
-    const badge = document.getElementById("cgptExtBadge");
-    if (bar && badge) {
-      bar.classList.toggle("connected", cgptExtConnected);
-      badge.className = cgptExtConnected ? "pill ok" : "pill warn";
-      badge.textContent = cgptExtConnected ? "🟢 Đã nối ChatGPT Plus" : "⚪ Chưa nối ChatGPT Chrome";
+    cgptFlowConnected = Boolean(s.flow_connected);
+    if (s.running && s.engine && s.engine !== cgptEngine) {
+      setCgptEngine(s.engine);
+    } else {
+      _updateCgptConnBadge();
     }
     if (!s.total) {
       cgptHasServerSession = false;
@@ -9267,6 +9312,7 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                     new_chat_every=int(body.get("new_chat_every", 8)),
                     skip_existing=bool(body.get("skip_existing", False)),
                     auto_retry_end=bool(body.get("auto_retry_end", True)),
+                    engine=str(body.get("engine") or "chatgpt"),
                 )
                 self._send_json(snap)
                 return
@@ -9277,6 +9323,7 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                         str(body.get("url") or ""),
                         worker_id=str(body.get("worker_id") or ""),
                         visible=bool(body.get("visible", True)),
+                        engine=str(body.get("engine") or "chatgpt"),
                     )
                 )
                 return
@@ -9294,6 +9341,7 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                     CGPT_QUEUE.claim_next(
                         worker_id=str(body.get("worker_id") or ""),
                         visible=bool(body.get("visible", True)),
+                        engine=str(body.get("engine") or "chatgpt"),
                     )
                 )
                 return
