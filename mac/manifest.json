@@ -1,12 +1,12 @@
 {
-  "version": "9.69",
-  "updated_at": "2026-12-25 16:23:01",
-  "notes": "v9.69: Extension v1.5.1 bam chuan nut mui ten trang → tren Google Flow",
+  "version": "9.70",
+  "updated_at": "2026-12-25 16:26:13",
+  "notes": "v9.70: Extension v1.5.2 neo chinh xac nut mui ten trang → ke ben Tieu chuan tren Google Flow",
   "files": [
     {
       "name": "app.py",
       "size": 482754,
-      "sha256": "7ad4f19b7d6fc5fed8c3102dc89344d597be10c9d94cb6e889a619d132c67d3b"
+      "sha256": "83b31f380fb6140c7f18bb33530bcf79e8ac3eba1609d2a91d11a70035373e1c"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 124933,
-      "sha256": "eaa0857f7a01dae353080bc8be7315fb4a498c288f96659f891f813d8f16389d"
+      "size": 127801,
+      "sha256": "d7d44661e12dab0f05600c995e7e99d4c2d2b41e2b6298a406f95f43c6d454f1"
     },
     {
       "name": "tele_grok.py",
