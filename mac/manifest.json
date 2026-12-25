@@ -1,12 +1,12 @@
 {
-  "version": "9.74",
-  "updated_at": "2026-12-25 16:55:35",
-  "notes": "v9.74: Extension v1.5.7 bat anh 9:16 tren luoi Google Flow & tu luu ve thu muc",
+  "version": "9.75",
+  "updated_at": "2026-12-25 16:58:58",
+  "notes": "v9.75: Extension v1.5.8 xoa anh cu truoc khi up, doi 40%->100% moi luu anh ket qua Google Flow",
   "files": [
     {
       "name": "app.py",
       "size": 482754,
-      "sha256": "85efdd8dbe783d621b035bd602112aeb000aad306964b2971937e6393165d412"
+      "sha256": "1024c6797eea5a45c6effe722805979fce659762fb0dc00c8d03aff6ccbf94a2"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 127065,
-      "sha256": "041c0293b41ace64ebe5a31bd07208a9cb80cb8f92a966a28ffc5a8941d53b44"
+      "size": 128897,
+      "sha256": "ef9a32211532db4126a1e280088a297789813cfd19b6a38cc3252580aebeab0e"
     },
     {
       "name": "tele_grok.py",
