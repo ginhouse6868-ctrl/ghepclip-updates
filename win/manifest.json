@@ -1,12 +1,12 @@
 {
-  "version": "9.61",
-  "updated_at": "2026-12-25 10:28:47",
-  "notes": "v9.61: Extension v1.4.0 doi 2 tai khoan Chrome ChatGPT muot 100% (nut ⚡ chuyen nick, khong ket anh, tu dong cap nhat Desktop)",
+  "version": "9.62",
+  "updated_at": "2026-12-25 11:07:04",
+  "notes": "v9.62: Extension v1.4.1 fix dut diem ket trang chu chatgpt.com (tu mo thanh ben, tu bam gui lai, tu quay lai doan chat)",
   "files": [
     {
       "name": "app.py",
       "size": 420047,
-      "sha256": "e5a60079b056a943fab575e86df601b03c4662dcaf21849cd3879e03995bcec3"
+      "sha256": "e032a90cf6bd29f8c4f50d78ad6d0583d8e6ee1897765e571d7e32cf11f83207"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 76931,
-      "sha256": "0304cc5372cc87cd0dae04d92887e931fcc934d1e42e10c2b6f852fd0f9a04b6"
+      "size": 80151,
+      "sha256": "fc6fcf4d901202c99feb0e0ed661f7c542a1a3076fe94c4369afcf971f063a4c"
     },
     {
       "name": "tele_grok.py",
