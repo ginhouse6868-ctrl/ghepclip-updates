@@ -569,6 +569,52 @@ _JS_GET_PAGE_STATE = (
 """
 )
 
+
+_JS_CLICK_BLUE_MENU_BTN = """() => {
+  const root = document.querySelector('#column-center .chat-input-container, #column-center .chat-input') || document;
+  const direct = root.querySelector(
+    'button.commands-button, button.bot-menu-open, button.btn-menu-toggle.bot-commands, ' +
+    'button[aria-label*="Menu" i], button[title*="Menu" i], .btn-icon.commands-button'
+  );
+  const pick = (el) => {
+    if (!el || el.offsetParent === null) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < 16 || r.height < 16) return false;
+    el.click();
+    return true;
+  };
+  if (pick(direct)) return true;
+  // Fallback: locate the circular blue 3-line menu button immediately to the left of the paperclip (.attach-file)
+  const attach = root.querySelector('.attach-file, button.attach-file, .btn-icon.tgico-attach');
+  if (attach) {
+    const ar = attach.getBoundingClientRect();
+    const btns = Array.from(root.querySelectorAll('button, .btn-icon')).filter(b => b.offsetParent !== null);
+    for (const b of btns) {
+      const br = b.getBoundingClientRect();
+      if (br.width >= 24 && br.width <= 56 && br.right <= ar.left + 8 && Math.abs(br.top - ar.top) < 24) {
+        b.click();
+        return true;
+      }
+    }
+  }
+  return false;
+}"""
+
+_JS_CLICK_MENU_CANCEL_ITEM = """() => {
+  const items = Array.from(document.querySelectorAll(
+    '.autocomplete-peer-helper-list-element, .bot-commands-list .row, .bot-commands-list button, ' +
+    '.btn-menu .btn-menu-item, .chat-input-wrapper .row, [class*="command"]'
+  )).filter(el => el.offsetParent !== null);
+  for (const el of items) {
+    const txt = (el.innerText || el.textContent || '').trim().toLowerCase();
+    if (txt.startsWith('/cancel') || txt.includes('/cancel\\n') || txt.includes('hủy tác vụ đang kẹt')) {
+      el.click();
+      return true;
+    }
+  }
+  return false;
+}"""
+
 _JS_OPEN_CHAT_FROM_LIST = r"""
 (preferredTitle) => {
   const pref = String(preferredTitle || '').trim().toLowerCase();
@@ -2290,6 +2336,27 @@ class TelegramPlaywrightQueue:
             except Exception:
                 break
 
+    def _send_bot_cancel(self) -> bool:
+        """Click Telegram Web K's blue 3-line Menu button -> /cancel (fallback: type /cancel + Enter)."""
+        try:
+            self._dismiss_stale_overlays()
+            opened = bool(self._page.evaluate(_JS_CLICK_BLUE_MENU_BTN))
+            if opened:
+                time.sleep(0.65)
+                clicked = bool(self._page.evaluate(_JS_CLICK_MENU_CANCEL_ITEM))
+                if clicked:
+                    self._log("  ↳ Đã bấm nút 3 gạch xanh → /cancel để làm mới Bot!")
+                    time.sleep(0.6)
+                    return True
+                try:
+                    self._page.keyboard.press("Escape")
+                    time.sleep(0.25)
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        return self._send_bot_cancel()
+
     def _send_chat_text(self, text: str) -> bool:
         try:
             self._dismiss_stale_overlays()
@@ -3823,10 +3890,10 @@ class TelegramPlaywrightQueue:
                         ):
                             with self._lock:
                                 item.message = "↻ Gặp lỗi nhẹ — đang /cancel thử lại ngay..."
-                            self._log("  ↻ Tự đóng hộp thoại, gửi /cancel và nghỉ 4.5s thử lại ngay...")
+                            self._log("  ↻ Tự bấm 3 gạch xanh → /cancel làm mới Bot và nghỉ 6s thử lại ngay...")
                             self._dismiss_stale_overlays()
-                            self._send_chat_text("/cancel")
-                            self._sleep_cancelable(4.5)
+                            self._send_bot_cancel()
+                            self._sleep_cancelable(6.0)
                             continue
                         break
 
@@ -3849,7 +3916,7 @@ class TelegramPlaywrightQueue:
                         self._save_queue_state_locked()
                     if not self._stop_flag and not self._shutdown_flag:
                         self._dismiss_stale_overlays()
-                        self._send_chat_text("/cancel")
+                        self._send_bot_cancel()
                         self._sleep_cancelable(3.5)
                         if not skipped_by_user:
                             self._consecutive_fails += 1
@@ -3862,7 +3929,7 @@ class TelegramPlaywrightQueue:
                                         self._page.goto(self._resolve_target_url(), wait_until="domcontentloaded", timeout=35000)
                                         self._wait_chat_fully_ready(timeout=28.0, settle_sec=1.8)
                                         self._ensure_correct_bot_chat()
-                                    self._send_chat_text("/cancel")
+                                    self._send_bot_cancel()
                                     self._sleep_cancelable(3.5)
                                 except Exception:
                                     pass
@@ -3908,7 +3975,7 @@ class TelegramPlaywrightQueue:
                                         self._page.goto(self._resolve_target_url(), wait_until="domcontentloaded", timeout=35000)
                                         self._wait_chat_fully_ready(timeout=28.0, settle_sec=1.8)
                                         self._ensure_correct_bot_chat()
-                                    self._send_chat_text("/cancel")
+                                    self._send_bot_cancel()
                                     self._sleep_cancelable(3.5)
                                 except Exception:
                                     pass
