@@ -1,12 +1,12 @@
 {
-  "version": "9.79",
-  "updated_at": "2026-12-25 17:16:24",
-  "notes": "v9.79: Extension v1.6.2 sua loi return som, luon bam + Cuoc tro chuyen truoc moi tam anh Flow",
+  "version": "9.80",
+  "updated_at": "2026-12-25 17:18:27",
+  "notes": "v9.80: Extension v1.6.3 tu bam mo anh goc 1K tren Google Flow de luu ban net (het bi mo 25KB)",
   "files": [
     {
       "name": "app.py",
       "size": 424202,
-      "sha256": "dad0957819dc91d417cec439959af37368e6a9e7378d1a4d7f7faa2a3c6a611b"
+      "sha256": "4627a2fe6e215dc6873996c2bcf18bff87e02d631e891d3367791bfbf6bde108"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 133661,
-      "sha256": "9aec84a39b34b67227343b037dcb5af7526538b53c4438481c41d902fb85df7d"
+      "size": 136465,
+      "sha256": "d0a8918b731e56c2c10d97c68f03d570947cdef1ea3057537368efc418a7f0b5"
     },
     {
       "name": "tele_grok.py",
