@@ -1,12 +1,12 @@
 {
-  "version": "9.72",
-  "updated_at": "2026-12-25 16:45:46",
-  "notes": "v9.72: Extension v1.5.5 chi bam dung nut goc duoi phai ben trong o nhap Flow (khong bao gio bam nham nut ngoai)",
+  "version": "9.73",
+  "updated_at": "2026-12-25 16:50:26",
+  "notes": "v9.73: Extension v1.5.6 neo toa do nut mui ten trang → theo chinh o nhap activeInput (chan 100% Tao anh dong)",
   "files": [
     {
       "name": "app.py",
       "size": 482754,
-      "sha256": "9edf633cbb73d1e7e60baae85d1bb4a56fe57a8942e6b99481a6482d3b297a60"
+      "sha256": "b8124a7eaddcea7ace288dadd360bd6b34b852ede1d17437dd72726042ba40cf"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 126197,
-      "sha256": "e2ee508f16f59d63dfdb4505ae71cddf12c676b5ad232e53afae2b94ab1e2829"
+      "size": 126933,
+      "sha256": "e15c98154ac236c1b86f5d3e5bc3b81ff79ca2afcf8cfb795be81c9f21cdedf8"
     },
     {
       "name": "tele_grok.py",
