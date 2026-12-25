@@ -1,12 +1,12 @@
 {
-  "version": "9.80",
-  "updated_at": "2026-12-25 17:18:27",
-  "notes": "v9.80: Extension v1.6.3 tu bam mo anh goc 1K tren Google Flow de luu ban net (het bi mo 25KB)",
+  "version": "9.81",
+  "updated_at": "2026-12-25 17:22:53",
+  "notes": "v9.81: Extension v1.6.4 bo han buoc bam Them vao cau lenh gay dinh 2 anh + tu bam ⋮ chon 1K tai ban net goc ve thu muc",
   "files": [
     {
       "name": "app.py",
-      "size": 424202,
-      "sha256": "4627a2fe6e215dc6873996c2bcf18bff87e02d631e891d3367791bfbf6bde108"
+      "size": 424521,
+      "sha256": "36b32975fc6429b12c1618ff5069dd433e8a8c0542316f31bb8619e8ee78a669"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 136465,
-      "sha256": "d0a8918b731e56c2c10d97c68f03d570947cdef1ea3057537368efc418a7f0b5"
+      "size": 137748,
+      "sha256": "0499ce34e41c494c8299568711aef206a291a111f0e58ba608c4b92a93ba1deb"
     },
     {
       "name": "tele_grok.py",

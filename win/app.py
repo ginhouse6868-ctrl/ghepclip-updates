@@ -42,7 +42,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.80"
+APP_VERSION = "9.81"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -1340,7 +1340,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.80</span>
+      <span class="sv-ver" id="appVerBadge">v9.81</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -5423,6 +5423,14 @@ class GhepClipHandler(BaseHTTPRequestHandler):
 
             if parsed.path == "/api/cgpt/stage":
                 self._send_json(CGPT_QUEUE.update_stage(str(body.get("task_id") or ""), str(body.get("message") or "")))
+                return
+
+            if parsed.path == "/api/cgpt/claim_download":
+                res = CGPT_QUEUE.claim_downloaded_image(
+                    task_id=str(body.get("task_id") or ""),
+                    since_ts=float(body.get("since_ts") or 0.0),
+                )
+                self._send_json(res)
                 return
 
             if parsed.path == "/api/cgpt/submit":
