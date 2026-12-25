@@ -1,12 +1,12 @@
 {
-  "version": "9.63",
-  "updated_at": "2026-12-25 11:36:58",
-  "notes": "v9.63: Extension v1.4.2 chong cat som anh dang ve + bat du loi het luot ChatGPT + tu tam dung sau 3 loi lien tiep",
+  "version": "9.64",
+  "updated_at": "2026-12-25 15:09:58",
+  "notes": "v9.64: Extension v1.4.3 tu phat hien & bam vao doan chat moi tren cung (cham xanh) khi ChatGPT tao anh lech khung",
   "files": [
     {
       "name": "app.py",
       "size": 478855,
-      "sha256": "290db9bbc3bb311a8f9e26ba7d7ce0f3bd55ae387e016d88da200c55a18631b6"
+      "sha256": "dc64b5aeb144062265138aa684498ea890026e1e048129c22af997b00ec6e240"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 83533,
-      "sha256": "130a8999fe94b8b710140365a684718e507f82d3a45147a25fb9d27d3969d850"
+      "size": 85693,
+      "sha256": "fc6adb0329f6e4bd7a8930431ce6f2b3404f59bccdacae6c5abaffb3e05286ae"
     },
     {
       "name": "tele_grok.py",
