@@ -1,12 +1,12 @@
 {
-  "version": "9.84",
-  "updated_at": "2026-12-25 20:19:00",
-  "notes": "v9.84: Extension v1.6.7 bat dung menuitem Tai xuong -> 1K (768x1376, ~750KB net cang) tren Google Flow",
+  "version": "9.85",
+  "updated_at": "2026-12-25 20:25:45",
+  "notes": "v9.85: Extension v1.6.8 gop di chuot & bam ⋮ trong 1 phien debugger lien mach (khong bi tat :hover giua chung)",
   "files": [
     {
       "name": "app.py",
       "size": 483073,
-      "sha256": "3c07dbd8d1cc1d663d11629a6b657422da256742e1674e4852b08d248cc1b430"
+      "sha256": "6fc51526ac2e268fa31468b23c058f64bfab0f3f2a89be26cb69bf3dcf8e758f"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 149786,
-      "sha256": "8aa0ebb6c9a8f46219932e52f61963f6a0a5dfa2cb7aa39cd29af6c82ec1cbe1"
+      "size": 152382,
+      "sha256": "f6c53c7b83b72c99fdc9b47e83dfb15f676f4e87cef1ae2cc7bbb8b411af7e23"
     },
     {
       "name": "tele_grok.py",
