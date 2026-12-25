@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.60"
+APP_VERSION = "9.61"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -3061,7 +3061,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.60</span>
+      <span class="sv-ver" id="appVerBadge">v9.61</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -9281,6 +9281,14 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                 )
                 return
 
+            if parsed.path == "/api/cgpt/takeover":
+                self._send_json(CGPT_QUEUE.takeover_worker(worker_id=str(body.get("worker_id") or "")))
+                return
+
+            if parsed.path == "/api/cgpt/release":
+                self._send_json(CGPT_QUEUE.release_worker(worker_id=str(body.get("worker_id") or "")))
+                return
+
             if parsed.path == "/api/cgpt/claim":
                 self._send_json(
                     CGPT_QUEUE.claim_next(
@@ -9308,12 +9316,13 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                     task_id=str(body.get("task_id") or ""),
                     error_msg=str(body.get("error") or "Lỗi không xác định"),
                     pause_queue=bool(body.get("pause_queue", False)),
+                    worker_id=str(body.get("worker_id") or ""),
                 )
                 self._send_json(res)
                 return
 
             if parsed.path == "/api/cgpt/recover":
-                self._send_json(CGPT_QUEUE.recover_stuck())
+                self._send_json(CGPT_QUEUE.recover_stuck(worker_id=str(body.get("worker_id") or "")))
                 return
 
             if parsed.path == "/api/cgpt/update_prompt":

@@ -1,12 +1,12 @@
 {
-  "version": "9.60",
-  "updated_at": "2026-12-25 10:18:51",
-  "notes": "1) Tab Tạo Ảnh AI (Extension v1.3.9): sửa triệt để lỗi ChatGPT tự văng ra trang chủ ('Rất vui được gặp bạn...') trong lúc đang vẽ ảnh — tiện ích tự phát hiện và bấm quay lại đúng đoạn chat đang xoay ở cột trái để nhận ảnh, không còn bị lỗi hết giờ 210s liên tục! 2) Tab Tạo Video Grok: khi Bot lag/lỗi, tự động bấm nút 3 gạch xanh → chọn /cancel làm mới Bot rồi chờ 6s chạy lại.",
+  "version": "9.61",
+  "updated_at": "2026-12-25 10:28:47",
+  "notes": "v9.61: Extension v1.4.0 doi 2 tai khoan Chrome ChatGPT muot 100% (nut ⚡ chuyen nick, khong ket anh, tu dong cap nhat Desktop)",
   "files": [
     {
       "name": "app.py",
-      "size": 419583,
-      "sha256": "dfb4c03497f2fcd0cbf750effe1bab0b57bf360c3e17debe955ed469a789b7fa"
+      "size": 420047,
+      "sha256": "e5a60079b056a943fab575e86df601b03c4662dcaf21849cd3879e03995bcec3"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 71804,
-      "sha256": "05bf40b1f4d16d9727d834a9dc55c2531ffc85d13a0870aba0904ec35b7091c5"
+      "size": 76931,
+      "sha256": "0304cc5372cc87cd0dae04d92887e931fcc934d1e42e10c2b6f852fd0f9a04b6"
     },
     {
       "name": "tele_grok.py",
