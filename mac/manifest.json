@@ -1,12 +1,12 @@
 {
-  "version": "9.67",
-  "updated_at": "2026-12-25 15:58:22",
-  "notes": "v9.67: Tach rieng o nhap Prompt & Mau da luu giua Google Flow va ChatGPT Plus",
+  "version": "9.68",
+  "updated_at": "2026-12-25 16:12:53",
+  "notes": "v9.68: Sua dut diem loi JS startup nut Google Flow",
   "files": [
     {
       "name": "app.py",
-      "size": 483111,
-      "sha256": "f7e0b47c56ce147d4fcb39abafd829493c7fb12c9a177959dde8a2a135e15ccb"
+      "size": 482754,
+      "sha256": "68b92e7af06f86788ba4d44fa6761595575479593512fdea020985e79029b881"
     },
     {
       "name": "merger.py",

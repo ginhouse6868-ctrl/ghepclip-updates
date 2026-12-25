@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.67"
+APP_VERSION = "9.68"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -3061,7 +3061,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.67</span>
+      <span class="sv-ver" id="appVerBadge">v9.68</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -6267,17 +6267,16 @@ let cgptHasServerSession = false;
 let cgptPromptMode = localStorage.getItem("ghepclip_cgpt_pmode") || "all";
 let cgptNextBatchNo = 1;
 let cgptEditBatchNo = 0; // 0 = typing prompt for NEXT upload batch; >0 = editing existing batch
+let cgptEngine = localStorage.getItem("ghepclip_cgpt_engine") || "chatgpt";
+let cgptFlowConnected = false;
 function _cgptPromptStorageKey() {
-  const eng = (typeof cgptEngine !== "undefined" ? cgptEngine : (localStorage.getItem("ghepclip_cgpt_engine") || "chatgpt"));
-  return eng === "flow" ? "ghepclip_flow_prompt" : _cgptPromptStorageKey();
+  return cgptEngine === "flow" ? "ghepclip_flow_prompt" : "ghepclip_cgpt_prompt";
 }
 function _cgptPresetsStorageKey() {
-  const eng = (typeof cgptEngine !== "undefined" ? cgptEngine : (localStorage.getItem("ghepclip_cgpt_engine") || "chatgpt"));
-  return eng === "flow" ? "ghepclip_flow_presets" : _cgptPresetsStorageKey();
+  return cgptEngine === "flow" ? "ghepclip_flow_presets" : "ghepclip_cgpt_presets";
 }
 function _cgptRotateStorageKey() {
-  const eng = (typeof cgptEngine !== "undefined" ? cgptEngine : (localStorage.getItem("ghepclip_cgpt_engine") || "chatgpt"));
-  return eng === "flow" ? "ghepclip_flow_rotate_raw" : _cgptRotateStorageKey();
+  return cgptEngine === "flow" ? "ghepclip_flow_rotate_raw" : "ghepclip_cgpt_rotate_raw";
 }
 let cgptRotateRaw = _loadRotateRaw(_cgptRotateStorageKey(), "ghepclip_cgpt_rotate_prompts", localStorage.getItem(_cgptPromptStorageKey()) || "");
 let _cgptLastRotateCount = 0;
@@ -6625,9 +6624,6 @@ async function copyCgptPromptOnly() {
     document.execCommand("copy");
   }
 }
-
-let cgptEngine = localStorage.getItem("ghepclip_cgpt_engine") || "chatgpt";
-let cgptFlowConnected = false;
 
 function setCgptEngine(eng) {
   const nextEng = eng === "flow" ? "flow" : "chatgpt";
