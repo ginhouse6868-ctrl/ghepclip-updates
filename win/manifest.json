@@ -1,12 +1,12 @@
 {
-  "version": "9.81",
-  "updated_at": "2026-12-25 17:22:53",
-  "notes": "v9.81: Extension v1.6.4 bo han buoc bam Them vao cau lenh gay dinh 2 anh + tu bam ⋮ chon 1K tai ban net goc ve thu muc",
+  "version": "9.82",
+  "updated_at": "2026-12-25 17:53:39",
+  "notes": "v9.82: Extension v1.6.5 dung click chuot that (isTrusted qua chrome.debugger) cho nut → va ⋮ → 1K tren Google Flow",
   "files": [
     {
       "name": "app.py",
       "size": 424521,
-      "sha256": "36b32975fc6429b12c1618ff5069dd433e8a8c0542316f31bb8619e8ee78a669"
+      "sha256": "371cae6cb04f9d149ed564e20fa43dcd6351d8c890471fc072aae07e8e2da0dd"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 137748,
-      "sha256": "0499ce34e41c494c8299568711aef206a291a111f0e58ba608c4b92a93ba1deb"
+      "size": 145530,
+      "sha256": "73153d6555179a85d21294e488d1d447b38dc48a531e4d9e4c24d63585d38d81"
     },
     {
       "name": "tele_grok.py",
