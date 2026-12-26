@@ -1,12 +1,12 @@
 {
-  "version": "9.95",
-  "updated_at": "2026-12-26 12:23:04",
-  "notes": "v9.95: Extension v1.8.3 bat thang nut Bat dau tao bat ke prompt dai cuon thanh truot",
+  "version": "9.96",
+  "updated_at": "2026-12-26 13:27:33",
+  "notes": "v9.96: Dong bo toan bo cau lenh & mau da luu (ChatGPT, Flow, Video Grok) tu Mac sang ca ban Windows",
   "files": [
     {
       "name": "app.py",
-      "size": 429348,
-      "sha256": "8551e6469b1a2773fb4ae005dd1fcd108eae262fc876c9ad89f54e95bb164929"
+      "size": 497435,
+      "sha256": "5698045b4582f47a3777c2cfeebb5cd7868261dc020db80dd67652c1c2f8e2f3"
     },
     {
       "name": "merger.py",
