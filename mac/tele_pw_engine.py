@@ -1334,7 +1334,6 @@ class TelegramPlaywrightQueue:
             if self._running:
                 raise RuntimeError("Đang có đợt tạo video Grok đang chạy — hãy bấm Dừng trước khi tạo đợt mới.")
             self._reset_queue_state()
-            self._running = True
             self._stop_flag = False
             self._skip_flag = False
             self._prompt = clean_prompt
@@ -1482,8 +1481,8 @@ class TelegramPlaywrightQueue:
                     output_name=out_name,
                     output_path=str(out_path),
                     batch_no=batch_no,
-                    duration=str(img.get("duration") or "").strip(),
-                    quality=str(img.get("quality") or "").strip(),
+                    duration=str(im.get("duration") or "").strip(),
+                    quality=str(im.get("quality") or "").strip(),
                 )
                 if (
                     skip_existing
@@ -1507,6 +1506,8 @@ class TelegramPlaywrightQueue:
                 self._finished_at = time.time()
                 self._logs.append(f"[{time.strftime('%H:%M:%S')}] Tất cả {len(self._items)} video đã có sẵn trong thư mục lưu.")
                 return self._snapshot_locked()
+
+            self._running = True
 
             bp_label = self._bot_label()
             self._logs.append(
