@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.88"
+APP_VERSION = "9.89"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -367,6 +367,7 @@ def _notify_with_error_sound(title: str, body: str) -> None:
 
 JOB_MANAGER = JobManager()
 CGPT_QUEUE = ChatGPTImageQueue(notify_fn=_notify_with_error_sound)
+FLOW_QUEUE = ChatGPTImageQueue(notify_fn=_notify_with_error_sound)
 TELE_WEB = TelegramWebQueue(notify_fn=_notify_with_error_sound)
 TELE_PW = TelegramPlaywrightQueue(notify_fn=_notify_with_error_sound)
 CGPT_EXT_DIR = APP_DIR / "GhepClip-ChatGPT-Extension"
@@ -3046,8 +3047,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <span class="sv-tag teal">AUTO</span>
       </button>
       <button id="tabCgptBtn" class="sv-tab" onclick="switchTab('cgpt')">
-        <span>✨ Tạo Ảnh AI</span>
+        <span>✨ Tạo Ảnh ChatGPT</span>
         <span class="sv-tag vip">PLUS</span>
+      </button>
+      <button id="tabFlowBtn" class="sv-tab" onclick="switchTab('flow')">
+        <span>🌊 Tạo Ảnh Flow</span>
+        <span class="sv-tag teal">1K</span>
       </button>
       <button id="tabTeleBtn" class="sv-tab" onclick="switchTab('tele')">
         <span>⚡ Tạo Video Grok</span>
@@ -3061,7 +3066,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.88</span>
+      <span class="sv-ver" id="appVerBadge">v9.89</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -4142,6 +4147,11 @@ async function _rawFetchJson(path, body = null) {
   throw lastErr;
 }
 async function api(path, body = null) {
+  if (path === "/api/cgpt/status") {
+    path = "/api/cgpt/status?engine=" + encodeURIComponent(typeof cgptEngine !== "undefined" ? cgptEngine : "chatgpt");
+  } else if (path.startsWith("/api/cgpt/") && body && typeof body === "object" && !("engine" in body)) {
+    body = { ...body, engine: (typeof cgptEngine !== "undefined" ? cgptEngine : "chatgpt") };
+  }
   if (_ASYNC_PICKER_PATHS.has(path)) {
     const started = await _rawFetchJson("/api/picker/start", { endpoint: path, prompt: (body && body.prompt) || "" });
     const jid = started && started.job_id;
@@ -4159,15 +4169,19 @@ async function api(path, body = null) {
 }
 
 function switchTab(name) {
+  const isImg = (name === "cgpt" || name === "flow");
   document.getElementById("tabBatch").classList.toggle("hidden", name !== "batch");
-  document.getElementById("tabCGPT").classList.toggle("hidden", name !== "cgpt");
+  document.getElementById("tabCGPT").classList.toggle("hidden", !isImg);
   document.getElementById("tabTele").classList.toggle("hidden", name !== "tele");
   document.getElementById("tabBatchBtn").classList.toggle("active", name === "batch");
   document.getElementById("tabCgptBtn").classList.toggle("active", name === "cgpt");
+  const fb = document.getElementById("tabFlowBtn");
+  if (fb) fb.classList.toggle("active", name === "flow");
   document.getElementById("tabTeleBtn").classList.toggle("active", name === "tele");
   const sharedCard = document.getElementById("sharedMediaCard");
   if (sharedCard) sharedCard.classList.toggle("hidden", name !== "batch");
-  if (name === "cgpt") {
+  if (isImg) {
+    if (typeof setCgptEngine === "function") setCgptEngine(name === "flow" ? "flow" : "chatgpt");
     startCgptStatusPolling();
   }
   if (name === "tele") {
@@ -6625,17 +6639,33 @@ async function copyCgptPromptOnly() {
   }
 }
 
+const cgptDraftByEng = {
+  chatgpt: { images: [], outDir: "", customOutDir: false, nextBatchNo: 1, hasSession: false },
+  flow: { images: [], outDir: "", customOutDir: false, nextBatchNo: 1, hasSession: false },
+};
+
 function setCgptEngine(eng) {
   const nextEng = eng === "flow" ? "flow" : "chatgpt";
-  const changed = (typeof cgptEngine !== "undefined" && cgptEngine !== nextEng);
+  const prevEng = (typeof cgptEngine !== "undefined" ? cgptEngine : "chatgpt");
+  const changed = prevEng !== nextEng;
   const el = document.getElementById("cgptPrompt");
-  if (changed && el) {
-    if (cgptPromptMode === "rotate") {
-      cgptRotateRaw = el.value || "";
-      _saveRotateRaw(_cgptRotateStorageKey(), cgptRotateRaw);
-    } else {
-      localStorage.setItem(_cgptPromptStorageKey(), el.value || "");
+  const outEl = document.getElementById("cgptOutFolder");
+  if (changed) {
+    if (el) {
+      if (cgptPromptMode === "rotate") {
+        cgptRotateRaw = el.value || "";
+        _saveRotateRaw(_cgptRotateStorageKey(), cgptRotateRaw);
+      } else {
+        localStorage.setItem(_cgptPromptStorageKey(), el.value || "");
+      }
     }
+    cgptDraftByEng[prevEng] = {
+      images: Array.isArray(cgptImages) ? cgptImages.slice() : [],
+      outDir: outEl ? outEl.value : "",
+      customOutDir: Boolean(cgptCustomOutDir),
+      nextBatchNo: Number(cgptNextBatchNo || 1),
+      hasSession: Boolean(cgptHasServerSession),
+    };
   }
   cgptEngine = nextEng;
   try { localStorage.setItem("ghepclip_cgpt_engine", cgptEngine); } catch (e) {}
@@ -6643,15 +6673,44 @@ function setCgptEngine(eng) {
   const bF = document.getElementById("cgptEngBtn_flow");
   if (bC) bC.classList.toggle("active", cgptEngine === "chatgpt");
   if (bF) bF.classList.toggle("active", cgptEngine === "flow");
+  const tC = document.getElementById("tabCgptBtn");
+  const tF = document.getElementById("tabFlowBtn");
+  const tabC = document.getElementById("tabCGPT");
+  if (tabC && !tabC.classList.contains("hidden")) {
+    if (tC) tC.classList.toggle("active", cgptEngine === "chatgpt");
+    if (tF) tF.classList.toggle("active", cgptEngine === "flow");
+  }
   const openBtn = document.getElementById("cgptOpenWebBtn");
   if (openBtn) {
     openBtn.textContent = cgptEngine === "flow" ? "🌊 Mở Google Flow" : "👻 Mở ẩn ChatGPT";
   }
   const ncSel = document.getElementById("cgptNewChatEvery");
   if (ncSel) ncSel.classList.toggle("hidden", cgptEngine === "flow");
+  if (changed) {
+    const dst = cgptDraftByEng[nextEng] || { images: [], outDir: "", customOutDir: false, nextBatchNo: 1, hasSession: false };
+    cgptImages = dst.images.slice();
+    cgptCustomOutDir = dst.customOutDir;
+    cgptNextBatchNo = dst.nextBatchNo;
+    cgptHasServerSession = false;
+    cgptTableKey = "";
+    if (outEl) outEl.value = dst.outDir || "";
+    const pBanner = document.getElementById("cgptPauseBanner");
+    if (pBanner) pBanner.classList.add("hidden");
+    const startBtn = document.getElementById("startCgptBtn");
+    if (startBtn) {
+      startBtn.classList.remove("btn-running-red");
+      startBtn.disabled = false;
+      startBtn.textContent = "▶ Bắt đầu tạo ảnh";
+    }
+    ["cgptPauseBtn", "cgptSkipBtn", "cgptCancelBtn", "cgptRetryFailedBtn", "cgptApplyPromptLiveBtn"].forEach(id => {
+      const b = document.getElementById(id);
+      if (b) b.classList.add("hidden");
+    });
+    if (typeof renderCgptDraftTable === "function") renderCgptDraftTable();
+  }
   if (el) {
     el.placeholder = cgptEngine === "flow"
-      ? "Nhập câu lệnh riêng cho Google Flow (tự lưu riêng, không đè câu lệnh ChatGPT)..."
+      ? "Nhập câu lệnh riêng cho Google Flow (chạy song song độc lập với ChatGPT)..."
       : "Nhập Prompt tạo ảnh ChatGPT Plus...";
     cgptRotateRaw = _loadRotateRaw(_cgptRotateStorageKey(), "", "");
     if (cgptPromptMode === "rotate") {
@@ -6670,8 +6729,8 @@ function setCgptEngine(eng) {
   }
   if (typeof renderCgptSavedPrompts === "function") renderCgptSavedPrompts();
   _updateCgptConnBadge();
+  if (changed && typeof pollCgptStatus === "function") pollCgptStatus();
 }
-
 function _updateCgptConnBadge() {
   const bar = document.getElementById("cgptExtBar");
   const badge = document.getElementById("cgptExtBadge");
@@ -7032,10 +7091,20 @@ async function pollCgptStatus() {
     const s = await api("/api/cgpt/status");
     cgptExtConnected = Boolean(s.extension_connected);
     cgptFlowConnected = Boolean(s.flow_connected);
-    if (s.running && s.engine && s.engine !== cgptEngine) {
-      setCgptEngine(s.engine);
-    } else {
-      _updateCgptConnBadge();
+    _updateCgptConnBadge();
+    const bC = document.getElementById("cgptEngBtn_chatgpt");
+    const bF = document.getElementById("cgptEngBtn_flow");
+    if (bC) bC.textContent = s.chatgpt_running ? `🤖 ChatGPT 🔴 ${s.chatgpt_progress || ""}` : "🤖 ChatGPT Plus";
+    if (bF) bF.textContent = s.flow_running ? `🌊 Flow 🔴 ${s.flow_progress || ""}` : "🌊 Google Flow";
+    const tC = document.getElementById("tabCgptBtn");
+    const tF = document.getElementById("tabFlowBtn");
+    if (tC) {
+      const sp = tC.querySelector("span");
+      if (sp) sp.textContent = s.chatgpt_running ? `✨ ChatGPT 🔴 ${s.chatgpt_progress || ""}` : "✨ Tạo Ảnh ChatGPT";
+    }
+    if (tF) {
+      const sp = tF.querySelector("span");
+      if (sp) sp.textContent = s.flow_running ? `🌊 Flow 🔴 ${s.flow_progress || ""}` : "🌊 Tạo Ảnh Flow";
     }
     if (!s.total) {
       cgptHasServerSession = false;
@@ -9056,7 +9125,22 @@ class GhepClipHandler(BaseHTTPRequestHandler):
             return
 
         if parsed.path == "/api/cgpt/status":
-            self._send_json(CGPT_QUEUE.snapshot())
+            qs = urllib.parse.parse_qs(parsed.query)
+            eng = str((qs.get("engine") or ["chatgpt"])[0]).strip().lower()
+            q = FLOW_QUEUE if eng == "flow" else CGPT_QUEUE
+            snap = q.snapshot()
+            snap["engine"] = "flow" if eng == "flow" else "chatgpt"
+            snap["extension_connected"] = CGPT_QUEUE.is_extension_connected()
+            snap["flow_connected"] = FLOW_QUEUE.is_flow_connected()
+            snap["chatgpt_running"] = bool(CGPT_QUEUE._running)
+            snap["flow_running"] = bool(FLOW_QUEUE._running)
+            c_tot = len(CGPT_QUEUE._items)
+            c_done = sum(1 for x in CGPT_QUEUE._items if x["status"] in ("done", "skipped", "error"))
+            f_tot = len(FLOW_QUEUE._items)
+            f_done = sum(1 for x in FLOW_QUEUE._items if x["status"] in ("done", "skipped", "error"))
+            snap["chatgpt_progress"] = f"{c_done}/{c_tot}" if c_tot else ""
+            snap["flow_progress"] = f"{f_done}/{f_tot}" if f_tot else ""
+            self._send_json(snap)
             return
 
         if parsed.path == "/api/tele_web/status":
@@ -9342,8 +9426,14 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": True, "spoken": spoken})
                 return
 
+            _img_q = FLOW_QUEUE if (
+                str(body.get("engine") or "").strip().lower() == "flow"
+                or str(body.get("worker_id") or "").startswith("flow_")
+                or "flow.google.com" in str(body.get("url") or "").lower()
+            ) else CGPT_QUEUE
+
             if parsed.path == "/api/cgpt/start":
-                snap = CGPT_QUEUE.start(
+                snap = _img_q.start(
                     images=list(body.get("images") or []),
                     prompt=str(body.get("prompt") or ""),
                     output_dir=str(body.get("output_dir") or ""),
@@ -9358,7 +9448,7 @@ class GhepClipHandler(BaseHTTPRequestHandler):
 
             if parsed.path == "/api/cgpt/heartbeat":
                 self._send_json(
-                    CGPT_QUEUE.heartbeat(
+                    _img_q.heartbeat(
                         str(body.get("url") or ""),
                         worker_id=str(body.get("worker_id") or ""),
                         visible=bool(body.get("visible", True)),
@@ -9368,16 +9458,16 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                 return
 
             if parsed.path == "/api/cgpt/takeover":
-                self._send_json(CGPT_QUEUE.takeover_worker(worker_id=str(body.get("worker_id") or "")))
+                self._send_json(_img_q.takeover_worker(worker_id=str(body.get("worker_id") or "")))
                 return
 
             if parsed.path == "/api/cgpt/release":
-                self._send_json(CGPT_QUEUE.release_worker(worker_id=str(body.get("worker_id") or "")))
+                self._send_json(_img_q.release_worker(worker_id=str(body.get("worker_id") or "")))
                 return
 
             if parsed.path == "/api/cgpt/claim":
                 self._send_json(
-                    CGPT_QUEUE.claim_next(
+                    _img_q.claim_next(
                         worker_id=str(body.get("worker_id") or ""),
                         visible=bool(body.get("visible", True)),
                         engine=str(body.get("engine") or "chatgpt"),
@@ -9386,11 +9476,11 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                 return
 
             if parsed.path == "/api/cgpt/stage":
-                self._send_json(CGPT_QUEUE.update_stage(str(body.get("task_id") or ""), str(body.get("message") or "")))
+                self._send_json(_img_q.update_stage(str(body.get("task_id") or ""), str(body.get("message") or "")))
                 return
 
             if parsed.path == "/api/cgpt/claim_download":
-                res = CGPT_QUEUE.claim_downloaded_image(
+                res = _img_q.claim_downloaded_image(
                     task_id=str(body.get("task_id") or ""),
                     since_ts=float(body.get("since_ts") or 0.0),
                 )
@@ -9398,7 +9488,7 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                 return
 
             if parsed.path == "/api/cgpt/submit":
-                res = CGPT_QUEUE.submit_result(
+                res = _img_q.submit_result(
                     task_id=str(body.get("task_id") or ""),
                     data_b64=str(body.get("data_b64") or ""),
                     mime=str(body.get("mime") or "image/png"),
@@ -9408,7 +9498,7 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                 return
 
             if parsed.path == "/api/cgpt/error":
-                res = CGPT_QUEUE.report_error(
+                res = _img_q.report_error(
                     task_id=str(body.get("task_id") or ""),
                     error_msg=str(body.get("error") or "Lỗi không xác định"),
                     pause_queue=bool(body.get("pause_queue", False)),
@@ -9418,32 +9508,32 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                 return
 
             if parsed.path == "/api/cgpt/recover":
-                self._send_json(CGPT_QUEUE.recover_stuck(worker_id=str(body.get("worker_id") or "")))
+                self._send_json(_img_q.recover_stuck(worker_id=str(body.get("worker_id") or "")))
                 return
 
             if parsed.path == "/api/cgpt/update_prompt":
-                self._send_json(CGPT_QUEUE.update_prompt(str(body.get("prompt") or "")))
+                self._send_json(_img_q.update_prompt(str(body.get("prompt") or "")))
                 return
 
             if parsed.path == "/api/cgpt/pause":
-                self._send_json(CGPT_QUEUE.pause(str(body.get("reason") or "Người dùng tạm dừng")))
+                self._send_json(_img_q.pause(str(body.get("reason") or "Người dùng tạm dừng")))
                 return
 
             if parsed.path == "/api/cgpt/resume":
-                self._send_json(CGPT_QUEUE.resume())
+                self._send_json(_img_q.resume())
                 return
 
             if parsed.path == "/api/cgpt/skip":
-                self._send_json(CGPT_QUEUE.skip_current())
+                self._send_json(_img_q.skip_current())
                 return
 
             if parsed.path == "/api/cgpt/retry_failed":
-                self._send_json(CGPT_QUEUE.retry_failed())
+                self._send_json(_img_q.retry_failed())
                 return
 
             if parsed.path == "/api/cgpt/retry_single":
                 self._send_json(
-                    CGPT_QUEUE.retry_single(
+                    _img_q.retry_single(
                         task_id=str(body.get("task_id") or ""),
                         new_prompt=str(body.get("prompt") or ""),
                     )
@@ -9451,12 +9541,12 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                 return
 
             if parsed.path == "/api/cgpt/delete_item":
-                self._send_json(CGPT_QUEUE.delete_item(task_id=str(body.get("task_id") or "")))
+                self._send_json(_img_q.delete_item(task_id=str(body.get("task_id") or "")))
                 return
 
             if parsed.path == "/api/cgpt/update_item_prompt":
                 self._send_json(
-                    CGPT_QUEUE.update_item_prompt(
+                    _img_q.update_item_prompt(
                         task_id=str(body.get("task_id") or ""),
                         prompt=str(body.get("prompt") or ""),
                     )
@@ -9464,15 +9554,15 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                 return
 
             if parsed.path == "/api/cgpt/clear_done":
-                self._send_json(CGPT_QUEUE.clear_done())
+                self._send_json(_img_q.clear_done())
                 return
 
             if parsed.path == "/api/cgpt/clear":
-                self._send_json(CGPT_QUEUE.clear_session())
+                self._send_json(_img_q.clear_session())
                 return
 
             if parsed.path == "/api/cgpt/trash_sources":
-                self._send_json(CGPT_QUEUE.trash_completed_sources())
+                self._send_json(_img_q.trash_completed_sources())
                 return
 
             if parsed.path == "/api/tele_web/open_browser":

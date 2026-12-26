@@ -1,12 +1,12 @@
 {
-  "version": "9.88",
-  "updated_at": "2026-12-25 21:51:24",
-  "notes": "v9.88: Extension v1.7.1 tu bam nut trang Thu lai khi Google Flow bao Da xay ra loi",
+  "version": "9.89",
+  "updated_at": "2026-12-26 09:57:21",
+  "notes": "v9.89: Chay song song 2 hang doi doc lap Tao Anh ChatGPT + Tao Anh Flow cung luc (x2 toc do) + Extension v1.8.0",
   "files": [
     {
       "name": "app.py",
-      "size": 424575,
-      "sha256": "c734187a726548aa55a70fc029ec11b0b33ebfd5c7b87715999e1d64deaf2d86"
+      "size": 429348,
+      "sha256": "77a4162d66ae09051c003a2f684fd1fbc1ca531b9722e4dc0e068657e09da20f"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 154609,
-      "sha256": "c979f4bdfbcd17afe73159718bf515db3266d28c9dbc5747459cf842913df74b"
+      "size": 154901,
+      "sha256": "1d36d4edf3ddf4ca54071a6108e596d92b723b9fbbb10584595e182f07f49cff"
     },
     {
       "name": "tele_grok.py",
