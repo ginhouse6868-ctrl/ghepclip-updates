@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.99"
+APP_VERSION = "10.00"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -3066,7 +3066,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.99</span>
+      <span class="sv-ver" id="appVerBadge">v10.00</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -10069,18 +10069,21 @@ def main() -> int:
             while not sleep_stop.wait(3.0):
                 try:
                     j_run = bool(JOB_MANAGER.snapshot().get("running"))
-                    c_st = CGPT_QUEUE.status()
+                    c_st = CGPT_QUEUE.snapshot()
                     c_run = bool(c_st.get("running") and not c_st.get("paused"))
-                    t_st = TELE_WEB_QUEUE.status()
+                    f_st = FLOW_QUEUE.snapshot()
+                    f_run = bool(f_st.get("running") and not f_st.get("paused"))
+                    t_st = TELE_PW.snapshot()
                     t_run = bool(t_st.get("running") and not t_st.get("paused"))
-                    any_active = j_run or c_run or t_run
+                    any_active = j_run or c_run or f_run or t_run
                 except Exception:
                     any_active = False
                 if any_active:
                     if (caff_proc is None or caff_proc.poll() is not None) and os.path.exists("/usr/bin/caffeinate"):
                         try:
+                            # -d keeps display awake (prevents macOS from freezing Chrome GPU/extensions), -i -m -s prevent system/disk sleep
                             caff_proc = subprocess.Popen(
-                                ["/usr/bin/caffeinate", "-i", "-w", str(os.getpid())],
+                                ["/usr/bin/caffeinate", "-d", "-i", "-m", "-s", "-w", str(os.getpid())],
                                 stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL,
                             )

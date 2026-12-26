@@ -1,12 +1,12 @@
 {
-  "version": "9.99",
-  "updated_at": "2026-12-26 17:00:36",
-  "notes": "v9.99: Tu dong gan ngay_gio (DDMM_HHMM) vao ten file anh tao ra (anh_2612_1658_01.jpg) chong trung ten 100%",
+  "version": "10.00",
+  "updated_at": "2026-12-26 20:42:15",
+  "notes": "v10.00: Sua chong tat man hinh macOS (caffeinate -d -i -m -s) cho ca 4 tab Ghep Clip / ChatGPT / Flow / Video Grok",
   "files": [
     {
       "name": "app.py",
-      "size": 555973,
-      "sha256": "2d1183620510748a63314b4d45e60578d4f990abbcd90a1f806890c18e9e962f"
+      "size": 556271,
+      "sha256": "eefa1b3c244b050c6d8459c1deadf6445f9ba851031ac2b04f08cfbe8140bfbd"
     },
     {
       "name": "merger.py",
