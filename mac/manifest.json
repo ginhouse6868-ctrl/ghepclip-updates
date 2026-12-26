@@ -1,12 +1,12 @@
 {
-  "version": "9.94",
-  "updated_at": "2026-12-26 10:25:37",
-  "notes": "v9.94: An Chrome chua mep 45px goc phai de macOS khong bao gio ngu dong ChatGPT/Flow",
+  "version": "9.95",
+  "updated_at": "2026-12-26 12:23:04",
+  "notes": "v9.95: Extension v1.8.3 bat thang nut Bat dau tao bat ke prompt dai cuon thanh truot",
   "files": [
     {
       "name": "app.py",
       "size": 487886,
-      "sha256": "06b5d75108eb5752ecc1b936cabffad4ee13f489293df32992485314c85b94f7"
+      "sha256": "ce851b1759a0a30a7f5c71383f73a3b3c6d2e56454e3cf7967c1ab809a7fc7e5"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 157779,
-      "sha256": "43f5453f6a80d8b2848f452d4e64221f93ff8dbba8ca130084467795428e726f"
+      "size": 158875,
+      "sha256": "2210ae597736d35bfc70eaa2ba63d209582ea7de9080343b73725a7a53a3cd02"
     },
     {
       "name": "tele_grok.py",
