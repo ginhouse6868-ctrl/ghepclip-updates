@@ -1,12 +1,12 @@
 {
-  "version": "9.91",
-  "updated_at": "2026-12-26 10:11:58",
-  "notes": "v9.91: Toi uu an Chrome ChatGPT (giau sau app khong bi macOS dong bang giai ma anh) + Extension v1.8.1 tu bat anh khi chay ngam",
+  "version": "9.92",
+  "updated_at": "2026-12-26 10:12:57",
+  "notes": "v9.92: Extension v1.8.2 tu bam nut Gui ↑ lai neu ChatGPT nuot cu click trong doan chat /c/...",
   "files": [
     {
       "name": "app.py",
       "size": 487892,
-      "sha256": "f8a2828c25b4a617f3dc94c7125bb0445ce0bb2167c9b4af1eebc7e47c082c37"
+      "sha256": "5a28b0b796f4b1bf752c138c6f5050ecd6685082eac67efbb7c8297af6d75244"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 156323,
-      "sha256": "05d0e130c160980174b3a34acbad4aaa8a6cc36bf44c711eb4b49e3ba546bec4"
+      "size": 157779,
+      "sha256": "43f5453f6a80d8b2848f452d4e64221f93ff8dbba8ca130084467795428e726f"
     },
     {
       "name": "tele_grok.py",
