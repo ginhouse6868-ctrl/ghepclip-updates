@@ -162,6 +162,7 @@ class ChatGPTImageQueue:
                         return True
                 return False
 
+            batch_stamp = time.strftime("%d%m_%H%M", time.localtime(self._started_at))
             used: Dict[str, int] = {}
             used_paths: set = set()
             short_seq = 1
@@ -174,7 +175,7 @@ class ChatGPTImageQueue:
                 raw_base = re.sub(r'[\\/:*?"<>|]+', "_", p.stem).strip() or f"anh_{idx + 1:02d}"
                 if _is_ugly_machine_stem(raw_base):
                     while True:
-                        cand_stem = f"anh_{short_seq:02d}"
+                        cand_stem = f"anh_{batch_stamp}_{short_seq:02d}" if not skip_existing else f"anh_{short_seq:02d}"
                         cand_path = out_dir / f"{cand_stem}.png"
                         cand_key = str(cand_path).lower()
                         short_seq += 1
@@ -182,7 +183,7 @@ class ChatGPTImageQueue:
                             base = cand_stem
                             break
                 else:
-                    base = raw_base
+                    base = raw_base if skip_existing else f"{raw_base}_{batch_stamp}"
                 kl = base.lower()
                 if skip_existing:
                     if kl in used:

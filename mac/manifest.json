@@ -1,12 +1,12 @@
 {
-  "version": "9.98",
-  "updated_at": "2026-12-26 16:57:20",
-  "notes": "v9.98: Chan ghi de file .jpg/.webp/.png trung ten khi chay nhieu me Flow/ChatGPT vao cung thu muc",
+  "version": "9.99",
+  "updated_at": "2026-12-26 17:00:36",
+  "notes": "v9.99: Tu dong gan ngay_gio (DDMM_HHMM) vao ten file anh tao ra (anh_2612_1658_01.jpg) chong trung ten 100%",
   "files": [
     {
       "name": "app.py",
       "size": 555973,
-      "sha256": "0117e2e362016be2086c49a8c057c98eff10275b8db4294b2c6b3149cc1f6653"
+      "sha256": "2d1183620510748a63314b4d45e60578d4f990abbcd90a1f806890c18e9e962f"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 159158,
-      "sha256": "3a4c8d131038d44e586e7603c942aaba3824ed51153bc0c0836f536c7daa90b9"
+      "size": 159358,
+      "sha256": "0c7f5a21ec4a9ea790d1d647d90262f8f8f48dfb6705e7427744ebb14557f7a1"
     },
     {
       "name": "tele_grok.py",
