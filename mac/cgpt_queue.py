@@ -155,6 +155,13 @@ class ChatGPTImageQueue:
                         return False
                 return True
 
+            def _stem_taken_on_disk(folder: Path, stem: str) -> bool:
+                for _ext in (".png", ".jpg", ".jpeg", ".webp"):
+                    _fp = folder / f"{stem}{_ext}"
+                    if _fp.is_file() and _fp.stat().st_size > 1024:
+                        return True
+                return False
+
             used: Dict[str, int] = {}
             used_paths: set = set()
             short_seq = 1
@@ -171,7 +178,7 @@ class ChatGPTImageQueue:
                         cand_path = out_dir / f"{cand_stem}.png"
                         cand_key = str(cand_path).lower()
                         short_seq += 1
-                        if skip_existing or (cand_key not in used_paths and not (cand_path.is_file() and cand_path.stat().st_size > 1024)):
+                        if skip_existing or (cand_key not in used_paths and not _stem_taken_on_disk(out_dir, cand_stem)):
                             base = cand_stem
                             break
                 else:
@@ -193,7 +200,7 @@ class ChatGPTImageQueue:
                         cand_name = f"{cand_stem}.png"
                         cand_path = out_dir / cand_name
                         cand_key = str(cand_path).lower()
-                        if cand_key not in used_paths and not (cand_path.is_file() and cand_path.stat().st_size > 1024):
+                        if cand_key not in used_paths and not _stem_taken_on_disk(out_dir, cand_stem):
                             out_name = cand_name
                             out_path = cand_path
                             used[kl] = seq

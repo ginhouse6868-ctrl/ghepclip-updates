@@ -1,12 +1,12 @@
 {
-  "version": "9.97",
-  "updated_at": "2026-12-26 13:34:55",
-  "notes": "v9.97: Sua loi de quy vo han trong _send_bot_cancel khien tao video Grok dung som khi gap timeout",
+  "version": "9.98",
+  "updated_at": "2026-12-26 16:57:20",
+  "notes": "v9.98: Chan ghi de file .jpg/.webp/.png trung ten khi chay nhieu me Flow/ChatGPT vao cung thu muc",
   "files": [
     {
       "name": "app.py",
       "size": 555973,
-      "sha256": "8242e634a60366b1b35ea87cc436e34d5d2914b9a5e1ef9b789224de6d791f4c"
+      "sha256": "0117e2e362016be2086c49a8c057c98eff10275b8db4294b2c6b3149cc1f6653"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 158875,
-      "sha256": "2210ae597736d35bfc70eaa2ba63d209582ea7de9080343b73725a7a53a3cd02"
+      "size": 159158,
+      "sha256": "3a4c8d131038d44e586e7603c942aaba3824ed51153bc0c0836f536c7daa90b9"
     },
     {
       "name": "tele_grok.py",
