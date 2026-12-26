@@ -1,12 +1,12 @@
 {
-  "version": "9.89",
-  "updated_at": "2026-12-26 09:57:21",
-  "notes": "v9.89: Chay song song 2 hang doi doc lap Tao Anh ChatGPT + Tao Anh Flow cung luc (x2 toc do) + Extension v1.8.0",
+  "version": "9.90",
+  "updated_at": "2026-12-26 10:07:03",
+  "notes": "v9.90: Tach sach bang du lieu ChatGPT/Flow, bo nut trung lap, thu gon thanh 4 tab du cho 100%, mac dinh Nghi 25s & 1 doan chat",
   "files": [
     {
       "name": "app.py",
-      "size": 429348,
-      "sha256": "77a4162d66ae09051c003a2f684fd1fbc1ca531b9722e4dc0e068657e09da20f"
+      "size": 429364,
+      "sha256": "76c90773926def38966566d05cb22209a62b7efeaf3a3532422684e454bff16a"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 154901,
-      "sha256": "1d36d4edf3ddf4ca54071a6108e596d92b723b9fbbb10584595e182f07f49cff"
+      "size": 155019,
+      "sha256": "cac7e1eeb576f399ad557a649687baa6813393b22e730a14781e0f757323d61f"
     },
     {
       "name": "tele_grok.py",

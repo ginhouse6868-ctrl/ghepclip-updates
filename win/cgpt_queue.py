@@ -368,8 +368,9 @@ class ChatGPTImageQueue:
             forced_new = bool(next_item.get("force_new_chat")) or bool(self._force_new_chat_next)
             next_item["force_new_chat"] = False
             self._force_new_chat_next = False
-            need_new_chat = forced_new or bool(
-                self._new_chat_every > 0 and done_or_err_cnt > 0 and (done_or_err_cnt % self._new_chat_every == 0)
+            # If user explicitly chose "1 đoạn chat" (new_chat_every == 0), NEVER jump to a new chat!
+            need_new_chat = False if self._new_chat_every == 0 else (
+                forced_new or bool(done_or_err_cnt > 0 and (done_or_err_cnt % self._new_chat_every == 0))
             )
             self._log(
                 f"[{next_item['index'] + 1}/{len(self._items)}] "

@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.89"
+APP_VERSION = "9.90"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -3047,15 +3047,15 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <span class="sv-tag teal">AUTO</span>
       </button>
       <button id="tabCgptBtn" class="sv-tab" onclick="switchTab('cgpt')">
-        <span>✨ Tạo Ảnh ChatGPT</span>
+        <span>✨ ChatGPT</span>
         <span class="sv-tag vip">PLUS</span>
       </button>
       <button id="tabFlowBtn" class="sv-tab" onclick="switchTab('flow')">
-        <span>🌊 Tạo Ảnh Flow</span>
+        <span>🌊 Flow</span>
         <span class="sv-tag teal">1K</span>
       </button>
       <button id="tabTeleBtn" class="sv-tab" onclick="switchTab('tele')">
-        <span>⚡ Tạo Video Grok</span>
+        <span>⚡ Video Grok</span>
         <span class="sv-tag blue">TELE</span>
       </button>
     </nav>
@@ -3066,7 +3066,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.89</span>
+      <span class="sv-ver" id="appVerBadge">v9.90</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3312,10 +3312,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <div class="sv-studio-top">
         <div class="sv-studio-head">
           <div id="cgptExtBar" class="sv-studio-conn">
-            <div class="sv-pmode-pills" style="margin-right:4px;">
-              <button id="cgptEngBtn_chatgpt" class="sv-pmode-btn active" onclick="setCgptEngine('chatgpt')" title="Tạo ảnh bằng ChatGPT Plus">🤖 ChatGPT Plus</button>
-              <button id="cgptEngBtn_flow" class="sv-pmode-btn" onclick="setCgptEngine('flow')" title="Tạo ảnh bằng Google Flow (flow.google.com)">🌊 Google Flow</button>
-            </div>
             <span id="cgptExtBadge" class="pill warn" style="font-size:11px;">⚪ Chưa nối ChatGPT Chrome</span>
             <button id="cgptOpenWebBtn" class="small soft-matcha" onclick="openCgptWeb()" title="Mở cửa sổ ChatGPT / Google Flow">👻 Mở ẩn ChatGPT</button>
             <label class="check" style="font-size:11.5px; color:var(--accent); margin:0;" title="Tích để ẩn gọn cửa sổ ChatGPT chạy ngầm; bỏ tích để hiện lại ngay giữa màn hình">
@@ -3336,15 +3332,15 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <div class="sv-studio-controls">
             <select id="cgptDelaySec" title="Nghỉ giữa mỗi tấm">
               <option value="6">Nghỉ: 6s</option>
-              <option value="10" selected>Nghỉ: 10s</option>
+              <option value="10">Nghỉ: 10s</option>
               <option value="15">Nghỉ: 15s</option>
-              <option value="25">Nghỉ: 25s</option>
+              <option value="25" selected>Nghỉ: 25s</option>
             </select>
             <select id="cgptNewChatEvery" title="Tự mở chat mới chống lag">
               <option value="5">Chat mới: 5 tấm</option>
-              <option value="8" selected>Chat mới: 8 tấm</option>
+              <option value="8">Chat mới: 8 tấm</option>
               <option value="12">Chat mới: 12 tấm</option>
-              <option value="0">1 đoạn chat</option>
+              <option value="0" selected>1 đoạn chat</option>
             </select>
             <div class="row" style="gap:4px; flex-wrap:nowrap;">
               <input id="cgptOutFolder" type="text" oninput="cgptCustomOutDir=true" placeholder="Nơi lưu: <thư mục ảnh>/chatgpt_anh_xong" style="width:210px;" />
@@ -4223,7 +4219,7 @@ async function checkEnv() {
     }
     const pill = document.getElementById("envPill");
     if (info.ffmpeg) {
-      pill.textContent = "FFmpeg sẵn sàng • Apple Silicon";
+      pill.textContent = "FFmpeg OK";
       document.getElementById("ffmpegWarn").classList.add("hidden");
     } else {
       pill.textContent = "Thiếu FFmpeg";
@@ -6156,7 +6152,7 @@ async function pollStatus() {
         title.textContent = `Hoàn tất! Đã ghép ${s.succeeded}/${s.total} video` + (s.failed ? ` (${s.failed} lỗi)` : "");
       }
       sub.textContent = `Tổng thời gian: ${s.elapsed_sec}s • Lưu tại: ${s.output_dir}`;
-      envPill.textContent = "FFmpeg sẵn sàng • Apple Silicon";
+      envPill.textContent = "FFmpeg OK";
       if (pollTimer) {
         clearInterval(pollTimer);
         pollTimer = null;
@@ -6702,10 +6698,15 @@ function setCgptEngine(eng) {
       startBtn.disabled = false;
       startBtn.textContent = "▶ Bắt đầu tạo ảnh";
     }
-    ["cgptPauseBtn", "cgptSkipBtn", "cgptCancelBtn", "cgptRetryFailedBtn", "cgptApplyPromptLiveBtn"].forEach(id => {
+    ["cgptPauseBtn", "cgptSkipBtn", "cgptCancelBtn", "cgptRetryFailedBtn", "cgptApplyPromptLiveBtn", "cgptClearDoneBtn"].forEach(id => {
       const b = document.getElementById(id);
       if (b) b.classList.add("hidden");
     });
+    const pf0 = document.getElementById("cgptProgFill"); if (pf0) pf0.style.width = "0%";
+    const pt0 = document.getElementById("cgptProgTitle"); if (pt0) pt0.textContent = "Sẵn sàng";
+    const ps0 = document.getElementById("cgptProgSub"); if (ps0) ps0.textContent = "";
+    const lb0 = document.getElementById("cgptLogBox");
+    if (lb0) lb0.textContent = nextEng === "flow" ? "Nhật ký tạo ảnh Google Flow sẽ hiện trực tiếp tại đây..." : "Nhật ký tạo ảnh ChatGPT Plus sẽ hiện trực tiếp tại đây...";
     if (typeof renderCgptDraftTable === "function") renderCgptDraftTable();
   }
   if (el) {
@@ -7088,25 +7089,28 @@ function _syncCgptTable(items, isRunning) {
 
 async function pollCgptStatus() {
   try {
+    const reqEng = cgptEngine;
     const s = await api("/api/cgpt/status");
+    if (reqEng !== cgptEngine || (s.engine && s.engine !== cgptEngine)) return;
     cgptExtConnected = Boolean(s.extension_connected);
     cgptFlowConnected = Boolean(s.flow_connected);
     _updateCgptConnBadge();
-    const bC = document.getElementById("cgptEngBtn_chatgpt");
-    const bF = document.getElementById("cgptEngBtn_flow");
-    if (bC) bC.textContent = s.chatgpt_running ? `🤖 ChatGPT 🔴 ${s.chatgpt_progress || ""}` : "🤖 ChatGPT Plus";
-    if (bF) bF.textContent = s.flow_running ? `🌊 Flow 🔴 ${s.flow_progress || ""}` : "🌊 Google Flow";
     const tC = document.getElementById("tabCgptBtn");
     const tF = document.getElementById("tabFlowBtn");
     if (tC) {
       const sp = tC.querySelector("span");
-      if (sp) sp.textContent = s.chatgpt_running ? `✨ ChatGPT 🔴 ${s.chatgpt_progress || ""}` : "✨ Tạo Ảnh ChatGPT";
+      if (sp) sp.textContent = s.chatgpt_running ? `✨ ChatGPT 🔴 ${s.chatgpt_progress || ""}` : "✨ ChatGPT";
     }
     if (tF) {
       const sp = tF.querySelector("span");
-      if (sp) sp.textContent = s.flow_running ? `🌊 Flow 🔴 ${s.flow_progress || ""}` : "🌊 Tạo Ảnh Flow";
+      if (sp) sp.textContent = s.flow_running ? `🌊 Flow 🔴 ${s.flow_progress || ""}` : "🌊 Flow";
     }
     if (!s.total) {
+      if (cgptHasServerSession) {
+        cgptHasServerSession = false;
+        cgptTableKey = "";
+        if (typeof renderCgptDraftTable === "function") renderCgptDraftTable();
+      }
       cgptHasServerSession = false;
       return;
     }
