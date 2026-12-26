@@ -1,12 +1,12 @@
 {
-  "version": "9.92",
-  "updated_at": "2026-12-26 10:12:57",
-  "notes": "v9.92: Extension v1.8.2 tu bam nut Gui ↑ lai neu ChatGPT nuot cu click trong doan chat /c/...",
+  "version": "9.93",
+  "updated_at": "2026-12-26 10:17:08",
+  "notes": "v9.93: Sua ten ham renderCgptImages de chuyen tab Flow xoa sach bang du lieu ChatGPT",
   "files": [
     {
       "name": "app.py",
-      "size": 487892,
-      "sha256": "5a28b0b796f4b1bf752c138c6f5050ecd6685082eac67efbb7c8297af6d75244"
+      "size": 487876,
+      "sha256": "f6d557015779d2f7f837ab71f4f0bfd44376042a0cce02db615bb32997986921"
     },
     {
       "name": "merger.py",

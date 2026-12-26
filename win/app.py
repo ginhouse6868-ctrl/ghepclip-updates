@@ -42,7 +42,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.92"
+APP_VERSION = "9.93"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -1342,7 +1342,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.92</span>
+      <span class="sv-ver" id="appVerBadge">v9.93</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
@@ -3755,7 +3755,7 @@ function setCgptEngine(eng) {
     const ps0 = document.getElementById("cgptProgSub"); if (ps0) ps0.textContent = "";
     const lb0 = document.getElementById("cgptLogBox");
     if (lb0) lb0.textContent = nextEng === "flow" ? "Nhật ký tạo ảnh Google Flow sẽ hiện trực tiếp tại đây..." : "Nhật ký tạo ảnh ChatGPT Plus sẽ hiện trực tiếp tại đây...";
-    if (typeof renderCgptDraftTable === "function") renderCgptDraftTable();
+    if (typeof renderCgptImages === "function") renderCgptImages();
   }
   if (el) {
     el.placeholder = cgptEngine === "flow"
@@ -3978,7 +3978,7 @@ async function pollCgptStatus() {
       if (cgptHasServerSession) {
         cgptHasServerSession = false;
         cgptTableKey = "";
-        if (typeof renderCgptDraftTable === "function") renderCgptDraftTable();
+        if (typeof renderCgptImages === "function") renderCgptImages();
       } cgptHasServerSession = false; return; }
     cgptHasServerSession = true; cgptLastOutDir = s.output_dir || cgptLastOutDir; cgptLastPaused = Boolean(s.paused);
     const pf = document.getElementById("cgptProgFill"); if (pf) pf.style.width = `${s.overall_progress || 0}%`;
