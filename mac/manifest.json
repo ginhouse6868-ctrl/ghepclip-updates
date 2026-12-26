@@ -1,12 +1,12 @@
 {
-  "version": "9.90",
-  "updated_at": "2026-12-26 10:07:03",
-  "notes": "v9.90: Tach sach bang du lieu ChatGPT/Flow, bo nut trung lap, thu gon thanh 4 tab du cho 100%, mac dinh Nghi 25s & 1 doan chat",
+  "version": "9.91",
+  "updated_at": "2026-12-26 10:11:58",
+  "notes": "v9.91: Toi uu an Chrome ChatGPT (giau sau app khong bi macOS dong bang giai ma anh) + Extension v1.8.1 tu bat anh khi chay ngam",
   "files": [
     {
       "name": "app.py",
-      "size": 487887,
-      "sha256": "e27025b0819533324a01de74c6db6ce30d1dc2eb5c8753218e9543893ea9b263"
+      "size": 487892,
+      "sha256": "f8a2828c25b4a617f3dc94c7125bb0445ce0bb2167c9b4af1eebc7e47c082c37"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 155019,
-      "sha256": "cac7e1eeb576f399ad557a649687baa6813393b22e730a14781e0f757323d61f"
+      "size": 156323,
+      "sha256": "05d0e130c160980174b3a34acbad4aaa8a6cc36bf44c711eb4b49e3ba546bec4"
     },
     {
       "name": "tele_grok.py",
