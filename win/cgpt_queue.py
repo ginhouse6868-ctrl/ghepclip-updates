@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -42,14 +43,22 @@ def scan_image_folder(folder_path: str) -> List[Dict[str, str]]:
 
 
 class ChatGPTImageQueue:
-    def __init__(self, notify_fn: Optional[Callable[[str, str], None]] = None) -> None:
+    def __init__(
+        self,
+        notify_fn: Optional[Callable[[str, str], None]] = None,
+        state_file: Optional[str | Path] = None,
+        default_engine: str = "chatgpt",
+    ) -> None:
         self._lock = threading.Lock()
         self._notify_fn = notify_fn
+        self._state_file: Optional[Path] = Path(state_file).expanduser() if state_file else None
+        self._default_engine: str = "flow" if str(default_engine or "").strip().lower() == "flow" else "chatgpt"
         self._last_ext_ping: float = 0.0
         self._ext_url: str = ""
         self._last_flow_ping: float = 0.0
         self._flow_url: str = ""
         self._reset_state()
+        self._load_state()
 
     def _reset_state(self) -> None:
         self._running = False
@@ -73,7 +82,145 @@ class ChatGPTImageQueue:
         self._active_worker_seen = 0.0
         self._active_worker_visible = True
         self._consec_errors = 0
-        self._engine = "chatgpt"
+        self._engine = getattr(self, "_default_engine", "chatgpt")
+
+    def _save_state_locked(self, auto_resume: bool = False) -> None:
+        """Persist current ChatGPT/Flow queue to disk so closing/updating app NEVER loses rows."""
+        if self._state_file is None:
+            return
+        try:
+            if not self._items:
+                if self._state_file.is_file():
+                    self._state_file.unlink()
+                return
+            saved_items = []
+            for it in self._items:
+                row = dict(it)
+                if row.get("status") == "running":
+                    row["status"] = "pending"
+                    row["started_at"] = 0.0
+                    row["message"] = (
+                        "🔄 Đang tự nối lại sau khi cập nhật..."
+                        if auto_resume
+                        else "⏳ Chờ chạy lại..."
+                    )
+                saved_items.append(row)
+            payload = {
+                "engine": self._engine,
+                "prompt": self._prompt,
+                "output_dir": self._output_dir,
+                "delay_sec": self._delay_sec,
+                "new_chat_every": self._new_chat_every,
+                "auto_retry_end": self._auto_retry_end,
+                "auto_resume": bool(auto_resume),
+                "saved_hashes": dict(self._saved_hashes),
+                "logs": list(self._logs[-80:]),
+                "items": saved_items,
+            }
+            self._state_file.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self._state_file.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(tmp, self._state_file)
+        except Exception:
+            pass
+
+    def _load_state(self) -> None:
+        if self._state_file is None or not self._state_file.is_file():
+            return
+        try:
+            d = json.loads(self._state_file.read_text(encoding="utf-8"))
+            raw_items = d.get("items") or []
+            if not isinstance(raw_items, list) or not raw_items:
+                return
+            restored: List[Dict[str, Any]] = []
+            for idx, r in enumerate(raw_items):
+                if not isinstance(r, dict) or not r.get("image_path"):
+                    continue
+                st = str(r.get("status") or "pending")
+                if st == "running":
+                    st = "pending"
+                restored.append(
+                    {
+                        "task_id": str(r.get("task_id") or f"restored_{idx}"),
+                        "index": idx,
+                        "image_path": str(r.get("image_path") or ""),
+                        "image_name": str(r.get("image_name") or ""),
+                        "prompt": str(r.get("prompt") or ""),
+                        "batch_no": int(r.get("batch_no") or 0),
+                        "output_name": str(r.get("output_name") or ""),
+                        "output_path": str(r.get("output_path") or ""),
+                        "status": st,
+                        "message": str(r.get("message") or "Đang chờ..."),
+                        "started_at": 0.0,
+                        "elapsed_sec": float(r.get("elapsed_sec") or 0.0),
+                        "retries": int(r.get("retries") or 0),
+                        "force_new_chat": bool(r.get("force_new_chat", False)),
+                    }
+                )
+            if not restored:
+                return
+            eng = str(d.get("engine") or self._default_engine).strip().lower()
+            self._engine = "flow" if eng == "flow" else "chatgpt"
+            self._prompt = str(d.get("prompt") or "")
+            self._output_dir = str(d.get("output_dir") or "")
+            self._delay_sec = max(3, min(120, int(d.get("delay_sec") or 10)))
+            self._new_chat_every = max(0, min(50, int(d.get("new_chat_every") if d.get("new_chat_every") is not None else 8)))
+            self._auto_retry_end = bool(d.get("auto_retry_end", True))
+            self._saved_hashes = dict(d.get("saved_hashes") or {})
+            self._logs = [str(x) for x in (d.get("logs") or [])][-80:]
+            self._items = restored
+
+            want_resume = bool(d.get("auto_resume", False))
+            pending_cnt = sum(1 for it in restored if it["status"] == "pending")
+            if want_resume and pending_cnt > 0:
+                self._running = True
+                self._paused = False
+                self._done = False
+                self._cancelled = False
+                self._started_at = time.time()
+                self._force_new_chat_next = True
+                self._log(f"🔄 Đã cập nhật xong — tự động chạy tiếp {pending_cnt} ảnh còn lại!")
+                self._save_state_locked(auto_resume=False)
+            else:
+                self._running = False
+                self._done = all(it["status"] in ("done", "skipped", "error") for it in restored)
+                self._log(f"📂 Đã tự khôi phục danh sách {len(restored)} ảnh từ phiên trước!")
+        except Exception:
+            pass
+
+    def prepare_for_restart(self) -> None:
+        """Flush exact queue progress to disk and mark auto_resume if currently running."""
+        with self._lock:
+            if not self._items:
+                return
+            should_resume = bool(self._running and not self._paused and not self._cancelled)
+            self._save_state_locked(auto_resume=should_resume)
+
+    def resume_pending(self) -> Dict[str, Any]:
+        """Resume any restored pending items after an app restart without losing finished images."""
+        with self._lock:
+            pending_n = 0
+            for it in self._items:
+                if it["status"] == "running":
+                    it["status"] = "pending"
+                    it["started_at"] = 0.0
+                    it["message"] = "Đang chờ tiếp tục..."
+                if it["status"] == "pending":
+                    pending_n += 1
+            if pending_n == 0:
+                return self._snapshot_locked()
+            self._running = True
+            self._paused = False
+            self._pause_reason = ""
+            self._consec_errors = 0
+            self._done = False
+            self._cancelled = False
+            self._started_at = time.time()
+            self._finished_at = 0.0
+            self._force_new_chat_next = True
+            self._log(f"▶ Tiếp tục chạy {pending_n} ảnh còn lại!")
+            self._save_state_locked()
+            return self._snapshot_locked()
 
     def _log(self, msg: str) -> None:
         ts = time.strftime("%H:%M:%S")
@@ -244,6 +391,7 @@ class ChatGPTImageQueue:
                     f"Bắt đầu hàng đợi {eng_label}: {len(self._items)} ảnh "
                     f"(giãn cách {self._delay_sec}s{extra})."
                 )
+            self._save_state_locked()
             return self._snapshot_locked()
 
     def takeover_worker(self, worker_id: str = "") -> Dict[str, Any]:
@@ -356,6 +504,7 @@ class ChatGPTImageQueue:
                 if err_cnt:
                     summary += f", {err_cnt} lỗi"
                 self._log(f"✓ Hoàn tất hàng đợi ChatGPT! {summary}.")
+                self._save_state_locked()
                 if self._notify_fn:
                     try:
                         self._notify_fn("GhepClip ChatGPT đã xong!", summary)
@@ -524,6 +673,7 @@ class ChatGPTImageQueue:
                         except Exception:
                             pass
 
+            self._save_state_locked()
             return {"ok": True, "output_path": str(out_path), "output_name": out_path.name}
 
     def _maybe_trigger_end_retry_locked(self) -> bool:
@@ -599,6 +749,7 @@ class ChatGPTImageQueue:
                                 self._notify_fn("GhepClip ChatGPT đã xong!", summary)
                             except Exception:
                                 pass
+            self._save_state_locked()
             return self._snapshot_locked()
 
     def retry_single(self, task_id: str, new_prompt: str = "") -> Dict[str, Any]:
@@ -621,6 +772,7 @@ class ChatGPTImageQueue:
             self._cancelled = False
             self._finished_at = 0.0
             self._log(f"↻ Chạy lại riêng tấm #{target['index'] + 1}: {target['image_name']}...")
+            self._save_state_locked()
             return self._snapshot_locked()
 
     def delete_item(self, task_id: str) -> Dict[str, Any]:
@@ -636,6 +788,7 @@ class ChatGPTImageQueue:
                 self._done = False
                 self._paused = False
             self._log(f"🗑 Đã xoá bỏ tấm: {target['image_name']}")
+            self._save_state_locked()
             return self._snapshot_locked()
 
     def retry_failed(self) -> Dict[str, Any]:
@@ -657,6 +810,7 @@ class ChatGPTImageQueue:
             self._cancelled = False
             self._finished_at = 0.0
             self._log(f"↻ Đang chạy lại {len(failed_items)} tấm ảnh bị lỗi (tự mở đoạn chat mới)...")
+            self._save_state_locked()
             return self._snapshot_locked()
 
     def update_prompt(self, prompt: str) -> Dict[str, Any]:
@@ -669,6 +823,7 @@ class ChatGPTImageQueue:
                 if it["status"] in ("pending", "error"):
                     it["prompt"] = clean
             self._log("✎ Đã cập nhật Prompt mới (áp dụng ngay cho các ảnh chưa chạy).")
+            self._save_state_locked()
             return self._snapshot_locked()
 
     def recover_stuck(self, worker_id: str = "") -> Dict[str, Any]:
@@ -691,6 +846,7 @@ class ChatGPTImageQueue:
                 self._paused = True
                 self._pause_reason = reason
                 self._log(f"⏸ {reason}")
+                self._save_state_locked()
             return self._snapshot_locked()
 
     def resume(self) -> Dict[str, Any]:
@@ -704,6 +860,7 @@ class ChatGPTImageQueue:
                         it["status"] = "pending"
                         it["message"] = "Đang chờ tiếp tục..."
                 self._log("▶ Tiếp tục chạy hàng đợi ChatGPT...")
+                self._save_state_locked()
             return self._snapshot_locked()
 
     def skip_current(self) -> Dict[str, Any]:
@@ -713,6 +870,7 @@ class ChatGPTImageQueue:
                     it["status"] = "skipped"
                     it["message"] = "Đã bỏ qua"
                     self._log(f"⏭ Bỏ qua: {it['image_name']}")
+                    self._save_state_locked()
                     break
             return self._snapshot_locked()
 
@@ -728,6 +886,7 @@ class ChatGPTImageQueue:
                         it["status"] = "cancelled"
                         it["message"] = "Đã dừng"
                 self._log("⏹ Đã dừng hàng đợi tạo ảnh ChatGPT.")
+                self._save_state_locked()
             return self._snapshot_locked()
 
     def update_item_prompt(self, task_id: str, prompt: str) -> Dict[str, Any]:
@@ -736,6 +895,7 @@ class ChatGPTImageQueue:
             for it in self._items:
                 if it["task_id"] == task_id:
                     it["prompt"] = clean
+                    self._save_state_locked()
                     break
             return {"ok": True}
 
@@ -749,6 +909,7 @@ class ChatGPTImageQueue:
                 it["index"] = i
             if not self._items:
                 self._reset_state()
+            self._save_state_locked()
             return self._snapshot_locked()
 
     def clear_session(self) -> Dict[str, Any]:
@@ -757,6 +918,7 @@ class ChatGPTImageQueue:
             if self._running:
                 raise RuntimeError("Đang chạy tạo ảnh — hãy bấm Dừng trước khi dọn danh sách.")
             self._reset_state()
+            self._save_state_locked()
             return self._snapshot_locked()
 
     def trash_completed_sources(self) -> Dict[str, Any]:
@@ -826,6 +988,7 @@ class ChatGPTImageQueue:
 
         with self._lock:
             self._reset_state()
+            self._save_state_locked()
             snap = self._snapshot_locked()
         return {"ok": True, "trashed": trashed, "failed": failed, "snapshot": snap}
 

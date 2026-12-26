@@ -1,12 +1,12 @@
 {
-  "version": "10.00",
-  "updated_at": "2026-12-26 20:42:15",
-  "notes": "v10.00: Sua chong tat man hinh macOS (caffeinate -d -i -m -s) cho ca 4 tab Ghep Clip / ChatGPT / Flow / Video Grok",
+  "version": "10.01",
+  "updated_at": "2026-12-26 21:00:28",
+  "notes": "--notes",
   "files": [
     {
       "name": "app.py",
-      "size": 497437,
-      "sha256": "974663b84e4414ab4cc789a0efc923d24147130ced4fa4e7c0696ae0657dcaf5"
+      "size": 498262,
+      "sha256": "2c6646267c065f27177bfe83542272e2ed63d30abc808a1816c9a458bc774b42"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 159358,
-      "sha256": "0c7f5a21ec4a9ea790d1d647d90262f8f8f48dfb6705e7427744ebb14557f7a1"
+      "size": 166936,
+      "sha256": "fbd16c080d2cac1a2a13187de2a76fc98478c2c8ea33ddbbf0a0cc681cfd8524"
     },
     {
       "name": "tele_grok.py",
@@ -25,8 +25,8 @@
     },
     {
       "name": "tele_pw_engine.py",
-      "size": 186662,
-      "sha256": "c1084a3824c3b4f5ded58293d0519f72713fe94d128704a27edc3350ae6556e8"
+      "size": 188161,
+      "sha256": "f62ebad5e1cb938b4fb9da19af54eb44d199d119c0af003ff0b4d5a4368840fe"
     },
     {
       "name": "updater.py",

@@ -42,7 +42,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "10.00"
+APP_VERSION = "10.01"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -362,8 +362,16 @@ def _notify_with_error_sound(title: str, body: str) -> None:
 
 
 JOB_MANAGER = JobManager()
-CGPT_QUEUE = ChatGPTImageQueue(notify_fn=_notify_with_error_sound)
-FLOW_QUEUE = ChatGPTImageQueue(notify_fn=_notify_with_error_sound)
+CGPT_QUEUE = ChatGPTImageQueue(
+    notify_fn=_notify_with_error_sound,
+    state_file=Path.home() / ".ghepclip_cgpt_queue.json",
+    default_engine="chatgpt",
+)
+FLOW_QUEUE = ChatGPTImageQueue(
+    notify_fn=_notify_with_error_sound,
+    state_file=Path.home() / ".ghepclip_flow_queue.json",
+    default_engine="flow",
+)
 TELE_WEB = TelegramWebQueue(notify_fn=_notify_with_error_sound)
 TELE_PW = TelegramPlaywrightQueue(notify_fn=_notify_with_error_sound)
 CGPT_EXT_DIR = APP_DIR / "GhepClip-ChatGPT-Extension"
@@ -3917,6 +3925,10 @@ function renderCgptImages() {
 }
 async function browseCgptOutFolder() { try { const r = await api("/api/pick_folder", { prompt: "Chọn thư mục lưu ảnh ChatGPT" }); if (r.path) { document.getElementById("cgptOutFolder").value = r.path; cgptCustomOutDir = true; } } catch (e) { alert(e.message); } }
 async function startCgptBatch() {
+  if (!cgptImages.length && cgptHasServerSession && window._cgptServerPendingCount > 0) {
+    try { await api("/api/cgpt/resume_pending", {}); startCgptStatusPolling(); } catch (e) { alert(e.message); }
+    return;
+  }
   if (!cgptImages.length) return alert("Hãy bấm + Chọn ảnh hoặc + Chọn thư mục trước.");
   if (cgptPromptMode === "rotate") { cgptRotateRaw = document.getElementById("cgptPrompt").value || ""; _saveRotateRaw(_cgptRotateStorageKey(), cgptRotateRaw); _applyCgptRotateToDraftRows(false); }
   const rotList = cgptPromptMode === "rotate" ? _getCgptRotateList() : [];
@@ -4041,7 +4053,7 @@ async function pollCgptStatus() {
     } else {
       cgptLastErrorAlertKey = "";
       if (cgptWasRunning && !s.cancelled) { cgptWasRunning = false; if ((s.succeeded || 0) === 0 && (s.failed || 0) > 0) playErrorAlert("Tất cả ảnh ChatGPT đều bị lỗi, không tạo được tấm nào"); else playCompletionChime(); } else { cgptWasRunning = false; }
-      if (cgptStartBtn) { cgptStartBtn.classList.remove("btn-running-red"); cgptStartBtn.disabled = false; cgptStartBtn.textContent = cgptImages.length ? `▶ Tạo ${cgptImages.length} ảnh 4K` : "▶ Bắt đầu tạo ảnh"; }
+      if (cgptStartBtn) { cgptStartBtn.classList.remove("btn-running-red"); cgptStartBtn.disabled = false; const pendN = (s.items || []).filter(it => it.status === "pending").length; window._cgptServerPendingCount = pendN; cgptStartBtn.textContent = cgptImages.length ? `▶ Tạo ${cgptImages.length} ảnh 4K` : (pendN > 0 ? `▶ Chạy tiếp (${pendN} ảnh còn lại)` : "▶ Bắt đầu tạo ảnh"); }
       if (pb) pb.classList.add("hidden"); if (sb) sb.classList.add("hidden"); if (cb) cb.classList.add("hidden"); if (ban) ban.classList.add("hidden"); if (ob) ob.classList.toggle("hidden", !cgptLastOutDir);
       if (clearDoneBtn) clearDoneBtn.classList.toggle("hidden", cgptLastSucceeded <= 0);
       document.getElementById("cgptProgTitle").textContent = s.cancelled ? `⏹ Đã dừng (${s.succeeded}/${s.total})` : `🔔 Hoàn tất ${s.succeeded}/${s.total}` + (s.failed ? ` (${s.failed} lỗi)` : "");
@@ -5129,6 +5141,8 @@ loadCgptPromptLocal();
 loadTelePromptLocal();
 checkEnv();
 pollStatus();
+if (typeof pollCgptStatus === "function") pollCgptStatus();
+if (typeof pollTeleStatus === "function") pollTeleStatus();
 setTimeout(() => silentCheckUpdate(), 2500);
 </script>
 </body>
@@ -5599,6 +5613,10 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                 self._send_json(_img_q.resume())
                 return
 
+            if parsed.path == "/api/cgpt/resume_pending":
+                self._send_json(_img_q.resume_pending())
+                return
+
             if parsed.path == "/api/cgpt/skip":
                 self._send_json(_img_q.skip_current())
                 return
@@ -5740,7 +5758,7 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                 return
 
             if parsed.path == "/api/cgpt/cancel":
-                self._send_json(CGPT_QUEUE.cancel())
+                self._send_json(_img_q.cancel())
                 return
 
             if parsed.path == "/api/open_folder":
@@ -5759,14 +5777,13 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                 return
 
             if parsed.path == "/api/update/apply":
-                if (
-                    JOB_MANAGER.snapshot().get("running")
-                    or CGPT_QUEUE.snapshot().get("running")
-                    or TELE_PW.status().get("running")
-                ):
-                    raise RuntimeError("Đang có tiến trình chạy dở — hãy đợi xong hoặc bấm Dừng trước khi cập nhật!")
+                if JOB_MANAGER.snapshot().get("running"):
+                    raise RuntimeError("Đang ghép video FFmpeg — hãy đợi vài giây cho xong rồi bấm Cập nhật!")
                 res = apply_update(APP_DIR, APP_VERSION, "win", force=bool(body.get("force", False)))
                 if res.get("updated"):
+                    CGPT_QUEUE.prepare_for_restart()
+                    FLOW_QUEUE.prepare_for_restart()
+                    TELE_PW.prepare_for_restart()
                     res["restarting"] = True
                     schedule_self_restart(APP_DIR, STATE_FILE, SERVER_REF, [TELE_PW.shutdown])
                 self._send_json(res)

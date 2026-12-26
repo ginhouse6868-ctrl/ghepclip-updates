@@ -1078,7 +1078,7 @@ class TelegramPlaywrightQueue:
         self._items: List[TelePwItem] = []
         self._logs: List[str] = []
 
-    def _save_queue_state_locked(self) -> None:
+    def _save_queue_state_locked(self, auto_resume: bool = False) -> None:
         """Persist current Telegram queue to disk so closing/updating app NEVER loses rows."""
         try:
             if not self._items:
@@ -1096,6 +1096,7 @@ class TelegramPlaywrightQueue:
                 "bot_profile": self._bot_profile,
                 "auto_retry_end": self._auto_retry_end,
                 "headless_pref": self._headless_pref,
+                "auto_resume": bool(auto_resume),
                 "items": [
                     {
                         "task_id": it.task_id,
@@ -1107,7 +1108,11 @@ class TelegramPlaywrightQueue:
                         "output_path": it.output_path,
                         "batch_no": it.batch_no,
                         "status": "pending" if it.status == "running" else it.status,
-                        "message": "⏳ Chờ chạy lại..." if it.status == "running" else it.message,
+                        "message": (
+                            "🔄 Đang tự nối lại sau khi cập nhật..."
+                            if (auto_resume and it.status == "running")
+                            else ("⏳ Chờ chạy lại..." if it.status == "running" else it.message)
+                        ),
                         "elapsed_sec": it.elapsed_sec,
                         "size_mb": it.size_mb,
                         "retries": it.retries,
@@ -1121,6 +1126,14 @@ class TelegramPlaywrightQueue:
             os.replace(tmp, self._queue_file)
         except Exception:
             pass
+
+    def prepare_for_restart(self) -> None:
+        """Flush exact queue progress to disk and mark auto_resume if currently running."""
+        with self._lock:
+            if not self._items:
+                return
+            should_resume = bool(self._running and not self._paused and not self._cancelled)
+            self._save_queue_state_locked(auto_resume=should_resume)
 
     def _load_queue_state(self) -> None:
         try:
@@ -1171,9 +1184,26 @@ class TelegramPlaywrightQueue:
             self._items = restored
             self._running = False
             self._done = all(it.status in ("done", "skipped", "error") for it in restored)
-            self._logs.append(
-                f"[{time.strftime('%H:%M:%S')}] 📂 Đã tự khôi phục hàng đợi {len(restored)} clip từ phiên trước!"
-            )
+            want_resume = bool(d.get("auto_resume", False))
+            pending_n = sum(1 for it in restored if it.status == "pending")
+            if want_resume and pending_n > 0:
+                self._save_queue_state_locked(auto_resume=False)
+                self._logs.append(
+                    f"[{time.strftime('%H:%M:%S')}] 🔄 Đã cập nhật xong — tự động chạy tiếp {pending_n} clip còn lại sau 2 giây!"
+                )
+
+                def _delayed_auto_resume() -> None:
+                    time.sleep(2.5)
+                    try:
+                        self.resume_pending()
+                    except Exception:
+                        pass
+
+                threading.Thread(target=_delayed_auto_resume, name="ghepclip-tele-autoresume", daemon=True).start()
+            else:
+                self._logs.append(
+                    f"[{time.strftime('%H:%M:%S')}] 📂 Đã tự khôi phục hàng đợi {len(restored)} clip từ phiên trước!"
+                )
         except Exception:
             pass
 

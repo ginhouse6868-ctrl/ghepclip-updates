@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "10.00"
+APP_VERSION = "10.01"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -366,8 +366,16 @@ def _notify_with_error_sound(title: str, body: str) -> None:
 
 
 JOB_MANAGER = JobManager()
-CGPT_QUEUE = ChatGPTImageQueue(notify_fn=_notify_with_error_sound)
-FLOW_QUEUE = ChatGPTImageQueue(notify_fn=_notify_with_error_sound)
+CGPT_QUEUE = ChatGPTImageQueue(
+    notify_fn=_notify_with_error_sound,
+    state_file=Path.home() / ".ghepclip_cgpt_queue.json",
+    default_engine="chatgpt",
+)
+FLOW_QUEUE = ChatGPTImageQueue(
+    notify_fn=_notify_with_error_sound,
+    state_file=Path.home() / ".ghepclip_flow_queue.json",
+    default_engine="flow",
+)
 TELE_WEB = TelegramWebQueue(notify_fn=_notify_with_error_sound)
 TELE_PW = TelegramPlaywrightQueue(notify_fn=_notify_with_error_sound)
 CGPT_EXT_DIR = APP_DIR / "GhepClip-ChatGPT-Extension"
@@ -6951,6 +6959,13 @@ async function browseCgptOutFolder() {
 }
 
 async function startCgptBatch() {
+  if (!cgptImages.length && cgptHasServerSession && window._cgptServerPendingCount > 0) {
+    try {
+      await api("/api/cgpt/resume_pending", {});
+      startCgptStatusPolling();
+    } catch (e) { alert(e.message); }
+    return;
+  }
   if (!cgptImages.length) { alert("Hãy bấm + Chọn ảnh hoặc + Chọn thư mục trước."); return; }
   if (cgptPromptMode === "rotate") {
     cgptRotateRaw = document.getElementById("cgptPrompt").value || "";
@@ -7230,7 +7245,11 @@ async function pollCgptStatus() {
       if (cgptStartBtn) {
         cgptStartBtn.classList.remove("btn-running-red");
         cgptStartBtn.disabled = false;
-        cgptStartBtn.textContent = cgptImages.length ? `▶ Tạo ${cgptImages.length} ảnh 4K` : "▶ Bắt đầu tạo ảnh";
+        const pendN = (s.items || []).filter(it => it.status === "pending").length;
+        window._cgptServerPendingCount = pendN;
+        cgptStartBtn.textContent = cgptImages.length
+          ? `▶ Tạo ${cgptImages.length} ảnh 4K`
+          : (pendN > 0 ? `▶ Chạy tiếp (${pendN} ảnh còn lại)` : "▶ Bắt đầu tạo ảnh");
       }
       if (pauseBtn) pauseBtn.classList.add("hidden");
       if (skipBtn) skipBtn.classList.add("hidden");
@@ -8989,7 +9008,7 @@ async function refreshUpdateStatus() {
     const btn = document.getElementById("updateBtn");
     if (r.has_update) {
       if (btn) { btn.classList.add("has-update"); btn.textContent = `✨ Có v${r.latest_version}`; }
-      if (sum) sum.innerHTML = `✨ Có bản mới: <b style="color:#6ee7b7;">v${escapeHtml(r.current_version)} → v${escapeHtml(r.latest_version)}</b> <span style="color:#94a3b8;">(${r.file_count} file • chỉ ~${r.total_kb} KB)</span><br><span style="font-size:12px;color:#94a3b8;">Giữ nguyên 100% đăng nhập Telegram, ChatGPT, mẫu Prompt & cài đặt.</span>`;
+      if (sum) sum.innerHTML = `✨ Có bản mới: <b style="color:#6ee7b7;">v${escapeHtml(r.current_version)} → v${escapeHtml(r.latest_version)}</b> <span style="color:#94a3b8;">(${r.file_count} file • chỉ ~${r.total_kb} KB)</span><br><span style="font-size:12px;color:#94a3b8;">Giữ nguyên 100% đăng nhập, mẫu Prompt & tự lưu/chạy tiếp hàng đợi ChatGPT, Flow, Video Grok!</span>`;
       if (applyBtn) { applyBtn.style.display = "inline-flex"; applyBtn.disabled = false; applyBtn.textContent = `🚀 Cập nhật lên v${r.latest_version} (3 giây)`; }
     } else {
       if (btn) { btn.classList.remove("has-update"); btn.textContent = "🔄 Cập nhật"; }
@@ -9045,6 +9064,8 @@ loadCgptPromptLocal();
 loadTelePromptLocal();
 checkEnv();
 pollStatus();
+if (typeof pollCgptStatus === "function") pollCgptStatus();
+if (typeof pollTeleStatus === "function") pollTeleStatus();
 setTimeout(() => silentCheckUpdate(), 2500);
 </script>
 </body>
@@ -9567,6 +9588,10 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                 self._send_json(_img_q.resume())
                 return
 
+            if parsed.path == "/api/cgpt/resume_pending":
+                self._send_json(_img_q.resume_pending())
+                return
+
             if parsed.path == "/api/cgpt/skip":
                 self._send_json(_img_q.skip_current())
                 return
@@ -9760,7 +9785,7 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                 return
 
             if parsed.path == "/api/cgpt/cancel":
-                self._send_json(CGPT_QUEUE.cancel())
+                self._send_json(_img_q.cancel())
                 return
 
             if parsed.path == "/api/open_folder":
@@ -9783,14 +9808,13 @@ class GhepClipHandler(BaseHTTPRequestHandler):
                 return
 
             if parsed.path == "/api/update/apply":
-                if (
-                    JOB_MANAGER.snapshot().get("running")
-                    or CGPT_QUEUE.snapshot().get("running")
-                    or TELE_PW.status().get("running")
-                ):
-                    raise RuntimeError("Đang có tiến trình chạy dở — hãy đợi xong hoặc bấm Dừng trước khi cập nhật!")
+                if JOB_MANAGER.snapshot().get("running"):
+                    raise RuntimeError("Đang ghép video FFmpeg — hãy đợi vài giây cho xong rồi bấm Cập nhật!")
                 res = apply_update(APP_DIR, APP_VERSION, "mac", force=bool(body.get("force", False)))
                 if res.get("updated"):
+                    CGPT_QUEUE.prepare_for_restart()
+                    FLOW_QUEUE.prepare_for_restart()
+                    TELE_PW.prepare_for_restart()
                     res["restarting"] = True
                     schedule_self_restart(APP_DIR, STATE_FILE, SERVER_REF, [TELE_PW.shutdown])
                 self._send_json(res)
