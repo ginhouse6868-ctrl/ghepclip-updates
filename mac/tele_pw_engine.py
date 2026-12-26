@@ -948,6 +948,8 @@ class TelePwItem:
     size_mb: float = 0.0
     retries: int = 0
     pending_video_mid: int = 0  # Bot already rendered this video but download failed -> re-download later (0 Grok quota)
+    duration: str = ""  # Optional per-item duration override (e.g. '8s', '15s'); empty -> global self._duration
+    quality: str = ""   # Optional per-item quality override (e.g. '720p', '1080p'); empty -> global self._quality
 
 
 class TelegramPlaywrightQueue:
@@ -1078,6 +1080,12 @@ class TelegramPlaywrightQueue:
         self._items: List[TelePwItem] = []
         self._logs: List[str] = []
 
+    def _eff_duration(self) -> str:
+        return (getattr(self, "_run_item_duration", "") or self._duration or "15s").strip()
+
+    def _eff_quality(self) -> str:
+        return (getattr(self, "_run_item_quality", "") or self._quality or "720p").strip()
+
     def _save_queue_state_locked(self, auto_resume: bool = False) -> None:
         """Persist current Telegram queue to disk so closing/updating app NEVER loses rows."""
         try:
@@ -1117,6 +1125,8 @@ class TelegramPlaywrightQueue:
                         "size_mb": it.size_mb,
                         "retries": it.retries,
                         "pending_video_mid": it.pending_video_mid,
+                        "duration": it.duration,
+                        "quality": it.quality,
                     }
                     for it in self._items
                 ],
@@ -1166,6 +1176,8 @@ class TelegramPlaywrightQueue:
                         size_mb=float(r.get("size_mb") or 0.0),
                         retries=int(r.get("retries") or 0),
                         pending_video_mid=int(r.get("pending_video_mid") or 0),
+                        duration=str(r.get("duration") or "").strip(),
+                        quality=str(r.get("quality") or "").strip(),
                     )
                 )
             if not restored:
@@ -1470,6 +1482,8 @@ class TelegramPlaywrightQueue:
                     output_name=out_name,
                     output_path=str(out_path),
                     batch_no=batch_no,
+                    duration=str(img.get("duration") or "").strip(),
+                    quality=str(img.get("quality") or "").strip(),
                 )
                 if (
                     skip_existing
@@ -1879,6 +1893,8 @@ class TelegramPlaywrightQueue:
                     "elapsed_sec": it.elapsed_sec,
                     "size_mb": it.size_mb,
                     "retries": it.retries,
+                    "duration": it.duration or self._duration,
+                    "quality": it.quality or self._quality,
                 }
                 for it in self._items
             ],
@@ -2750,9 +2766,9 @@ class TelegramPlaywrightQueue:
         )
         # On NS BOT 'Xác nhận tạo', clicking 720p/1080p/2K STARTS render immediately -> never click quality in toggle loop!
         opts_to_toggle = (
-            ("dùng ảnh gốc", self._aspect_ratio, self._duration)
+            ("dùng ảnh gốc", self._aspect_ratio, self._eff_duration())
             if is_nsbot_confirm
-            else (self._aspect_ratio, self._duration, self._quality)
+            else (self._aspect_ratio, self._eff_duration(), self._eff_quality())
         )
         for opt_val in opts_to_toggle:
             if self._stop_flag or self._skip_flag:
@@ -2791,7 +2807,7 @@ class TelegramPlaywrightQueue:
         bubble = next((m for m in self._snapshot_msgs() if m["mid"] == settings_mid), None)
         if not bubble:
             return ("failed", "Không thấy bảng thông số để bấm Tạo Video", settings_mid)
-        confirm_idx = find_confirm_create_button(bubble["btns"], quality=self._quality)
+        confirm_idx = find_confirm_create_button(bubble["btns"], quality=self._eff_quality())
         if confirm_idx < 0:
             return ("failed", "Không tìm thấy nút Tạo Video trên bảng thông số", settings_mid)
 
@@ -2805,7 +2821,7 @@ class TelegramPlaywrightQueue:
             # Re-read bubble before each attempt in case button index shifted after settings toggle
             cur_b = next((m for m in self._snapshot_msgs() if m["mid"] == settings_mid), None)
             if cur_b:
-                ci = find_confirm_create_button(cur_b["btns"], quality=self._quality)
+                ci = find_confirm_create_button(cur_b["btns"], quality=self._eff_quality())
                 if ci >= 0:
                     confirm_idx = ci
                     btn_label = cur_b["btns"][ci]
@@ -2874,7 +2890,7 @@ class TelegramPlaywrightQueue:
                 if confirmed:
                     break
                 cur_b2 = next((m for m in snaps_after if m["mid"] == settings_mid), None)
-                if cur_b2 is None or find_confirm_create_button(cur_b2["btns"], quality=self._quality) < 0:
+                if cur_b2 is None or find_confirm_create_button(cur_b2["btns"], quality=self._eff_quality()) < 0:
                     confirmed = True
                     break
                 self._sleep_cancelable(0.55)
@@ -3353,12 +3369,12 @@ class TelegramPlaywrightQueue:
             # OMNI Step B1: Wait for 'Chọn kiểu video & thời lượng' (4. Ảnh 10s / 5. Ảnh 15s / 6. Ảnh 30s)
             out, o_msg, det = self._wait_for_bot_message(
                 after_tool_mid,
-                lambda m: find_nsbot_omni_type_duration_button(m["btns"], self._duration) >= 0,
+                lambda m: find_nsbot_omni_type_duration_button(m["btns"], self._eff_duration()) >= 0,
                 timeout=18.0,
             )
             if out != "ok" or not o_msg:
                 return (out if out in ("quota_exhausted", "rate_limit", "stopped") else "failed", 0, det or "Không thấy menu chọn Ảnh 10s/15s/30s của OMNI")
-            b_idx = find_nsbot_omni_type_duration_button(o_msg["btns"], self._duration)
+            b_idx = find_nsbot_omni_type_duration_button(o_msg["btns"], self._eff_duration())
             after_type_mid = self._max_mid()
             self._page.evaluate(_JS_CLICK_BUBBLE_INLINE_BTN, [o_msg["mid"], b_idx])
             self._log(f"  ↳ OMNI: Đã chọn '{o_msg['btns'][b_idx]}'")
@@ -3405,12 +3421,12 @@ class TelegramPlaywrightQueue:
             # GROK Step B3: Wait for 'Chọn thời lượng video' -> click '6 giây' / '10 giây' / '15 giây' ...
             out, d_msg, det = self._wait_for_bot_message(
                 after_m_mid,
-                lambda m: find_nsbot_duration_button(m["btns"], self._duration) >= 0,
+                lambda m: find_nsbot_duration_button(m["btns"], self._eff_duration()) >= 0,
                 timeout=18.0,
             )
             if out != "ok" or not d_msg:
-                return (out if out in ("quota_exhausted", "rate_limit", "stopped") else "failed", 0, det or f"Không thấy nút chọn thời lượng {self._duration}")
-            d_idx = find_nsbot_duration_button(d_msg["btns"], self._duration)
+                return (out if out in ("quota_exhausted", "rate_limit", "stopped") else "failed", 0, det or f"Không thấy nút chọn thời lượng {self._eff_duration()}")
+            d_idx = find_nsbot_duration_button(d_msg["btns"], self._eff_duration())
             self._page.evaluate(_JS_CLICK_BUBBLE_INLINE_BTN, [d_msg["mid"], d_idx])
             self._log(f"  ↳ NS GROK: Đã chọn '{d_msg['btns'][d_idx]}'")
             self._sleep_cancelable(1.2)
@@ -3429,7 +3445,7 @@ class TelegramPlaywrightQueue:
             before_upload_mid,
             lambda m: (
                 ("xác nhận tạo" in (m["text"] or "").lower())
-                or (find_nsbot_confirm_quality_button(m["btns"], self._quality) >= 0)
+                or (find_nsbot_confirm_quality_button(m["btns"], self._eff_quality()) >= 0)
                 or (find_nsbot_paste_prompt_button(m["btns"]) >= 0)
             ),
             timeout=25.0,
@@ -3438,7 +3454,7 @@ class TelegramPlaywrightQueue:
             return (out if out in ("quota_exhausted", "rate_limit", "stopped") else "failed", 0, det or "Không thấy phản hồi từ NS BOT sau khi gửi ảnh")
 
         c_msg = None
-        if ("xác nhận tạo" in (p_msg["text"] or "").lower()) or (find_nsbot_confirm_quality_button(p_msg["btns"], self._quality) >= 0):
+        if ("xác nhận tạo" in (p_msg["text"] or "").lower()) or (find_nsbot_confirm_quality_button(p_msg["btns"], self._eff_quality()) >= 0):
             # Fast-path: NS BOT already accepted caption and jumped straight to 'Xác nhận tạo'!
             c_msg = p_msg
         else:
@@ -3465,7 +3481,7 @@ class TelegramPlaywrightQueue:
                 item.message = "⚙ Xác nhận thông số & bấm Tạo video..."
             out, c_msg, det = self._wait_for_bot_message(
                 before_prompt_mid,
-                lambda m: ("xác nhận tạo" in (m["text"] or "").lower()) or (find_nsbot_confirm_quality_button(m["btns"], self._quality) >= 0),
+                lambda m: ("xác nhận tạo" in (m["text"] or "").lower()) or (find_nsbot_confirm_quality_button(m["btns"], self._eff_quality()) >= 0),
                 timeout=25.0,
             )
             if out != "ok" or not c_msg:
@@ -3476,13 +3492,13 @@ class TelegramPlaywrightQueue:
         # 'Dùng ảnh gốc tải lên' & 'Dọc 9:16' are already ON by default — ONLY click if user chose something different!
         def _find_latest_confirm_bubble(min_mid: int) -> Optional[Dict[str, Any]]:
             snaps = self._snapshot_msgs()
-            exact = next((m for m in snaps if m["mid"] == min_mid and find_nsbot_confirm_quality_button(m["btns"], self._quality) >= 0), None)
+            exact = next((m for m in snaps if m["mid"] == min_mid and find_nsbot_confirm_quality_button(m["btns"], self._eff_quality()) >= 0), None)
             if exact:
                 return exact
             for m in reversed(snaps):
                 if m["mid"] >= min_mid and m["isIn"] and (
                     ("xác nhận tạo" in (m["text"] or "").lower())
-                    or (find_nsbot_confirm_quality_button(m["btns"], self._quality) >= 0)
+                    or (find_nsbot_confirm_quality_button(m["btns"], self._eff_quality()) >= 0)
                 ):
                     return m
             return None
@@ -3502,7 +3518,7 @@ class TelegramPlaywrightQueue:
                 b_text_low = (bubble.get("text") or "").lower()
 
         # Only toggle duration if the chosen duration (e.g. '10 giây') is NOT already shown in message text
-        m_dur = re.search(r"(\d+)", str(self._duration or "10"))
+        m_dur = re.search(r"(\d+)", str(self._eff_duration() or "10"))
         dur_num = m_dur.group(1) if m_dur else "10"
         if f"{dur_num} giây" not in b_text_low and f"{dur_num}s" not in b_text_low:
             b_idx, checked = match_setting_button(bubble["btns"], f"{dur_num}s")
@@ -3517,9 +3533,9 @@ class TelegramPlaywrightQueue:
         except Exception:
             pass
         bubble = _find_latest_confirm_bubble(c_mid) or bubble
-        q_idx = find_nsbot_confirm_quality_button(bubble["btns"], self._quality)
+        q_idx = find_nsbot_confirm_quality_button(bubble["btns"], self._eff_quality())
         if q_idx < 0:
-            return ("failed", 0, f"Không thấy nút tạo video ({self._quality}) trên bảng Xác nhận tạo")
+            return ("failed", 0, f"Không thấy nút tạo video ({self._eff_quality()}) trên bảng Xác nhận tạo")
 
         trigger_mid = self._max_mid()
         self._page.evaluate(_JS_CLICK_BUBBLE_INLINE_BTN, [bubble["mid"], q_idx])
@@ -3706,8 +3722,10 @@ class TelegramPlaywrightQueue:
                     item.started_at = t_start
                     item.message = "📤 Đang chuẩn bị gửi ảnh..."
                     total_n = len(self._items)
+                    self._run_item_duration = (item.duration or "").strip() or self._duration
+                    self._run_item_quality = (item.quality or "").strip() or self._quality
 
-                self._log(f"[{item.index + 1}/{total_n}] Bắt đầu tạo clip: {item.image_name}")
+                self._log(f"[{item.index + 1}/{total_n}] Bắt đầu tạo clip: {item.image_name} ({self._eff_duration()} • {self._eff_quality()})")
                 # Immediate 1x in-place retry on transient errors (learned from ToolGrokTele_Mac!)
                 max_inline_attempts = 2
                 clip_succeeded = False
