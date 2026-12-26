@@ -2355,7 +2355,7 @@ class TelegramPlaywrightQueue:
                     pass
         except Exception:
             pass
-        return self._send_bot_cancel()
+        return self._send_chat_text("/cancel")
 
     def _send_chat_text(self, text: str) -> bool:
         try:

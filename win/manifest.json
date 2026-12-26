@@ -1,12 +1,12 @@
 {
-  "version": "9.96",
-  "updated_at": "2026-12-26 13:27:33",
-  "notes": "v9.96: Dong bo toan bo cau lenh & mau da luu (ChatGPT, Flow, Video Grok) tu Mac sang ca ban Windows",
+  "version": "9.97",
+  "updated_at": "2026-12-26 13:34:55",
+  "notes": "v9.97: Sua loi de quy vo han trong _send_bot_cancel khien tao video Grok dung som khi gap timeout",
   "files": [
     {
       "name": "app.py",
       "size": 497435,
-      "sha256": "5698045b4582f47a3777c2cfeebb5cd7868261dc020db80dd67652c1c2f8e2f3"
+      "sha256": "384109e78603f40f4f88cce24f9c376b0db454b425189778564138fc781bca1f"
     },
     {
       "name": "merger.py",
@@ -25,8 +25,8 @@
     },
     {
       "name": "tele_pw_engine.py",
-      "size": 186654,
-      "sha256": "857579b31c4f6193f28b9a6a160a2657b48b6bf82a0e849d330f580a970205e0"
+      "size": 186662,
+      "sha256": "c1084a3824c3b4f5ded58293d0519f72713fe94d128704a27edc3350ae6556e8"
     },
     {
       "name": "updater.py",
