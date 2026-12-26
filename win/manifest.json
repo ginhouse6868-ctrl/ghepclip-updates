@@ -1,12 +1,12 @@
 {
-  "version": "9.93",
-  "updated_at": "2026-12-26 10:17:08",
-  "notes": "v9.93: Sua ten ham renderCgptImages de chuyen tab Flow xoa sach bang du lieu ChatGPT",
+  "version": "9.94",
+  "updated_at": "2026-12-26 10:25:37",
+  "notes": "v9.94: An Chrome chua mep 45px goc phai de macOS khong bao gio ngu dong ChatGPT/Flow",
   "files": [
     {
       "name": "app.py",
       "size": 429348,
-      "sha256": "0deb1a072cecf20d0603ae367dd121e3345e19ce30f1e9acf7a1c061a6f5f7fa"
+      "sha256": "d31da6fa128bbf2df60c6cdc6a090b6f69ca5cc3a4f7523bf3f6b09b4a814f16"
     },
     {
       "name": "merger.py",

@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "9.93"
+APP_VERSION = "9.94"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -621,7 +621,7 @@ tell application "Google Chrome"
           set URL of active tab of w to "https://web.telegram.org/a/#@GrokKian4_bot"
         end if
         -- Tuck neatly ON-SCREEN behind the GhepClip app window so macOS/Chrome NEVER occludes or freezes ChatGPT image decoding!
-        set bounds of w to {{90, 90, 980, 760}}
+        set bounds of w to {{sw - 45, 70, sw + 915, 790}}
         set index of w to winCount
         return "hidden"
       end if
@@ -3066,7 +3066,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="chimeBtn" class="sv-mini-btn active" onclick="toggleAlertPopover(event)" title="Chọn kiểu báo khi làm xong: Giọng nói 'Xong rồi ní ơi!', chuông, hoặc file voice riêng">🗣️ Xong rồi ní ơi!</button>
       <button id="miniModeBtn" class="sv-mini-btn" onclick="toggleMiniMode()" title="Bật/tắt chế độ thu gọn hiển thị đủ thông tin khi cửa sổ nhỏ">🗕 Gọn</button>
       <button id="updateBtn" class="sv-mini-btn" onclick="openUpdateModal()" title="Kiểm tra & cập nhật bản mới 1 bấm trong 3 giây (không cần tải ZIP)">🔄 Cập nhật</button>
-      <span class="sv-ver" id="appVerBadge">v9.93</span>
+      <span class="sv-ver" id="appVerBadge">v9.94</span>
       <button class="sv-power" onclick="shutdownServer()" title="Tắt hẳn tool">⏻</button>
     </div>
   </header>
