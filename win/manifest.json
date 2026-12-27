@@ -1,12 +1,12 @@
 {
-  "version": "10.04",
-  "updated_at": "2026-12-26 23:48:35",
+  "version": "10.05",
+  "updated_at": "2026-12-27 10:58:19",
   "notes": "--notes",
   "files": [
     {
       "name": "app.py",
       "size": 504237,
-      "sha256": "509e174cb3f69b8fa2ca780a47963061a6ba3b0f7ea7d667558a692cfaa96350"
+      "sha256": "736672de27b72fe6e95ff0749897409c5be966a560583666bc433f32e91fdce7"
     },
     {
       "name": "merger.py",
@@ -15,8 +15,8 @@
     },
     {
       "name": "cgpt_queue.py",
-      "size": 166936,
-      "sha256": "fbd16c080d2cac1a2a13187de2a76fc98478c2c8ea33ddbbf0a0cc681cfd8524"
+      "size": 167835,
+      "sha256": "1b15094032daa8b43ae8647b1e6aad71819c7728b6b02bd7a8e2400986c89b18"
     },
     {
       "name": "tele_grok.py",
