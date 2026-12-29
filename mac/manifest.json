@@ -1,12 +1,12 @@
 {
-  "version": "10.06",
-  "updated_at": "2026-12-27 11:12:50",
-  "notes": "--notes",
+  "version": "10.07",
+  "updated_at": "2026-12-29 15:46:54",
+  "notes": "Thêm tuỳ chọn ×1 / ×2 / ×3 ảnh / gốc cho ChatGPT & Google Flow (chạy 2 Prompt luân phiên cho 1 ảnh).",
   "files": [
     {
       "name": "app.py",
-      "size": 563710,
-      "sha256": "1acfe645c326cc39b787db85d8a5eb31743e755785f9a1f0ee8dc7a164ad1662"
+      "size": 569573,
+      "sha256": "488d3f4e2485229725dc2e8009bd77d910991972bb31a4a906f602f319295de2"
     },
     {
       "name": "merger.py",

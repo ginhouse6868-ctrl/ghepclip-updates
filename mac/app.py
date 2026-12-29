@@ -36,7 +36,7 @@ from merger import (
 )
 
 DEFAULT_PORT = 8765
-APP_VERSION = "10.06"
+APP_VERSION = "10.07"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MUSIC_FILE = APP_DIR / "nhac_nen_mac_dinh.mp3"
 DEFAULT_ALERT_VOICE_FILE = APP_DIR / "xong_roi_ni_oi.mp3"
@@ -3404,6 +3404,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <div class="sv-action-left">
           <button class="small sv-btn-add" onclick="pickCgptImages()">+ Chọn ảnh</button>
           <button class="small" onclick="pickCgptImageFolder()">+ Chọn thư mục</button>
+          <select id="cgptCopiesPerImg" onchange="onChangeCgptCopiesPerImg()" style="padding:5px 8px; font-weight:700; color:#6ee7b7;" title="Số lần tạo ảnh cho MỖI tấm ảnh gốc (kết hợp ④ Luân phiên để chạy 2 Prompt luân phiên cho 1 ảnh)">
+            <option value="1" selected>×1 ảnh / gốc</option>
+            <option value="2">×2 ảnh / gốc</option>
+            <option value="3">×3 ảnh / gốc</option>
+          </select>
           <button class="small sv-btn-apply" onclick="applyCgptSharedPromptToAllRows()" title="Điền Prompt ở ô trên xuống tất cả các dòng ảnh trong bảng">📋 Áp Prompt cho tất cả dòng</button>
           <button id="cgptRetryFailedBtn" class="small sv-btn-warn hidden" onclick="retryCgptFailed()" title="Chạy lại toàn bộ các tấm ảnh bị lỗi trên đoạn chat mới">↻ Chạy lại lỗi (0)</button>
           <button id="cgptOpenOutBtn" class="small soft-matcha hidden" onclick="openCgptOutputFolder()">📂 Mở thư mục ảnh</button>
@@ -6336,6 +6341,14 @@ function _cgptPresetsStorageKey() {
 function _cgptRotateStorageKey() {
   return cgptEngine === "flow" ? "ghepclip_flow_rotate_raw" : "ghepclip_cgpt_rotate_raw";
 }
+function _cgptCopiesStorageKey() {
+  return cgptEngine === "flow" ? "ghepclip_flow_copies_per_img" : "ghepclip_cgpt_copies_per_img";
+}
+function _getCgptCopiesPerImg() {
+  const el = document.getElementById("cgptCopiesPerImg");
+  const n = el ? Number(el.value || 1) : 1;
+  return Math.max(1, Math.min(3, n));
+}
 let cgptRotateRaw = _loadRotateRaw(_cgptRotateStorageKey(), "ghepclip_cgpt_rotate_prompts", localStorage.getItem(_cgptPromptStorageKey()) || "");
 let _cgptLastRotateCount = 0;
 
@@ -6347,18 +6360,60 @@ function _getCgptRotateList() {
   return _parseRotatePromptBlock(cgptRotateRaw);
 }
 
+function _buildCgptDraftRows() {
+  const mult = _getCgptCopiesPerImg();
+  const rotList = cgptPromptMode === "rotate" ? _getCgptRotateList() : [];
+  const rotLen = rotList.length;
+  const rows = [];
+  let flatIdx = 0;
+  for (let i = 0; i < cgptImages.length; i++) {
+    const im = cgptImages[i];
+    if (!Array.isArray(im.copyPrompts)) im.copyPrompts = [im.prompt || ""];
+    if (!Array.isArray(im.copyCustom)) im.copyCustom = [Boolean(im._customPrompt)];
+    for (let k = 0; k < mult; k++) {
+      let pText = "";
+      let rotSlot = 0;
+      if (cgptPromptMode === "rotate" && rotLen) {
+        rotSlot = (flatIdx % rotLen) + 1;
+        if (im.copyCustom[k] && typeof im.copyPrompts[k] === "string") pText = im.copyPrompts[k];
+        else { pText = rotList[flatIdx % rotLen]; im.copyPrompts[k] = pText; }
+      } else {
+        if (typeof im.copyPrompts[k] === "string" && (im.copyCustom[k] || k === 0 || im.copyPrompts[k])) pText = im.copyPrompts[k];
+        else { pText = im.prompt || ""; im.copyPrompts[k] = pText; }
+      }
+      if (k === 0) { im.prompt = pText; im.rotate_slot = rotSlot; }
+      rows.push({ flatIdx, imgIdx: i, copyIdx: k, mult, img: im, prompt: pText, rotate_slot: rotSlot, batch_no: im.batch_no || 0 });
+      flatIdx++;
+    }
+  }
+  return rows;
+}
+
+function onChangeCgptCopiesPerImg() {
+  const mult = _getCgptCopiesPerImg();
+  try { localStorage.setItem(_cgptCopiesStorageKey(), String(mult)); } catch (e) {}
+  if (!cgptHasServerSession && cgptPromptMode === "rotate") {
+    cgptImages.forEach(im => { im.copyCustom = []; im._customPrompt = false; });
+  }
+  updateCgptModeHintAndBatches();
+  if (!cgptHasServerSession) renderCgptImages();
+}
+
 function _applyCgptRotateToDraftRows(reRender = false) {
   if (cgptHasServerSession || !cgptImages.length) return;
   const list = _getCgptRotateList();
   const n = list.length;
-  cgptImages.forEach((im, i) => {
-    const txt = n ? list[i % n] : "";
-    im.prompt = txt;
-    im.rotate_slot = n ? ((i % n) + 1) : 0;
+  cgptImages.forEach(im => {
     im.batch_no = 0;
-    im._customPrompt = false;
-    const ta = document.getElementById("cgptRowPrompt_" + i);
-    if (ta && document.activeElement !== ta) ta.value = txt;
+    if (reRender) {
+      im.copyCustom = [];
+      im._customPrompt = false;
+    }
+  });
+  const rows = _buildCgptDraftRows();
+  rows.forEach(r => {
+    const ta = document.getElementById("cgptRowPrompt_" + r.flatIdx);
+    if (ta && document.activeElement !== ta) ta.value = r.prompt;
   });
   if (reRender || n !== _cgptLastRotateCount) {
     _cgptLastRotateCount = n;
@@ -6422,8 +6477,12 @@ function updateCgptModeHintAndBatches() {
       hint.textContent = "② Viết / chỉnh Prompt trực tiếp ngay cạnh từng tấm ảnh trong bảng";
     } else if (cgptPromptMode === "rotate") {
       const list = _getCgptRotateList();
+      const mult = _getCgptCopiesPerImg();
+      const total = cgptImages.length * mult;
       hint.textContent = list.length >= 2
-        ? `④ Đã tách ${list.length} Prompt (cách nhau dòng trống) → tự xoay vòng cho ${cgptImages.length || "tất cả"} ảnh!`
+        ? (mult > 1
+            ? `④ Đã tách ${list.length} Prompt → xoay vòng cho ${cgptImages.length} ảnh × ${mult} = ${total} lượt tạo!`
+            : `④ Đã tách ${list.length} Prompt (cách nhau dòng trống) → tự xoay vòng cho ${cgptImages.length || "tất cả"} ảnh!`)
         : "④ Dán nhiều Prompt vào 1 ô dưới — mỗi Prompt cách nhau 1 dòng trống (Enter 2 lần)";
     } else if (cgptEditBatchNo > 0) {
       const cnt = cgptImages.filter(im => im.batch_no === cgptEditBatchNo).length;
@@ -6436,16 +6495,22 @@ function updateCgptModeHintAndBatches() {
   if (cgptPromptMode === "rotate") {
     strip.classList.remove("hidden");
     const list = _getCgptRotateList();
+    const mult = _getCgptCopiesPerImg();
+    const total = cgptImages.length * mult;
     const countBadge = `<span class="sv-batch-pill active" style="cursor:default;">✅ Đã tách: ${list.length} Prompt</span>`;
     const previewPills = list.slice(0, 12).map((txt, i) =>
       `<span class="sv-batch-pill" style="cursor:default; opacity:0.9;" title="${escapeHtml(txt.slice(0, 180))}">🔁 P${i + 1}</span>`
     ).join("") + (list.length > 12 ? `<span style="font-size:11px; color:var(--muted);">+${list.length - 12} nữa</span>` : "");
     const applyBtn = cgptImages.length
-      ? `<button class="small soft-warm" style="padding:3px 9px; font-size:11px;" onclick="_applyCgptRotateToDraftRows(true)">🔀 Chia luân phiên cho ${cgptImages.length} ảnh</button>`
+      ? `<button class="small soft-warm" style="padding:3px 9px; font-size:11px;" onclick="_applyCgptRotateToDraftRows(true)">🔀 Chia luân phiên cho ${mult > 1 ? `${total} lượt (${cgptImages.length} ảnh × ${mult})` : `${cgptImages.length} ảnh`}</button>`
       : "";
     const n = Math.max(1, list.length);
     const seqTip = list.length >= 2
-      ? `Ảnh 1→P1, Ảnh 2→P2${n > 2 ? ` … Ảnh ${n}→P${n}` : ""}, Ảnh ${n + 1}→P1…`
+      ? (mult > 1 && n === 2
+          ? `Mỗi ảnh tạo ${mult} lần: Lần 1→P1, Lần 2→P2${mult > 2 ? ", Lần 3→P1" : ""}!`
+          : (mult > 1
+              ? `${cgptImages.length} ảnh × ${mult} = ${total} lượt (xoay vòng ${n} Prompt)`
+              : `Ảnh 1→P1, Ảnh 2→P2${n > 2 ? ` … Ảnh ${n}→P${n}` : ""}, Ảnh ${n + 1}→P1…`))
       : "Mẹo: Dán nhiều Prompt cách nhau 1 dòng trống (Enter 2 lần)";
     strip.innerHTML = countBadge + previewPills + applyBtn + `<span style="font-size:11px; color:var(--muted); margin-left:auto;">${seqTip}</span>`;
     return;
@@ -6476,8 +6541,9 @@ function updateCgptModeHintAndBatches() {
   const cloneBtn = b1Count > 0
     ? `<button class="small soft-warm" style="padding:3px 9px; font-size:11px;" onclick="cloneCgptBatch1ToNew()" title="Nhân đôi nhanh toàn bộ ${b1Count} ảnh Đợt 1 sang Đợt ${cgptNextBatchNo} với Prompt đang gõ ở ô dưới">🧬 Dùng lại ${b1Count} ảnh Đợt 1 → Đợt ${cgptNextBatchNo}</button>`
     : "";
+  const mult = _getCgptCopiesPerImg();
   const totalSummary = batchNums.length
-    ? `<span style="font-size:11px; color:var(--muted); margin-left:auto;">Tổng: <b style="color:#f1f5f9;">${cgptImages.length} ảnh • ${batchNums.length} đợt</b></span>`
+    ? `<span style="font-size:11px; color:var(--muted); margin-left:auto;">Tổng: <b style="color:#f1f5f9;">${mult > 1 ? `${cgptImages.length} ảnh × ${mult} = ${cgptImages.length * mult} lượt` : `${cgptImages.length} ảnh`} • ${batchNums.length} đợt</b></span>`
     : `<span style="font-size:11px; color:var(--muted);">Nhập Prompt 1 → up ảnh (Đợt 1) → đổi Prompt 2 → up tiếp (Đợt 2)...</span>`;
   strip.innerHTML = pills + newPill + cloneBtn + totalSummary;
 }
@@ -6532,20 +6598,32 @@ function onCgptSharedPromptInput() {
   }
   saveCgptPromptLocal();
   if (cgptHasServerSession || !cgptImages.length) return;
+  const mult = _getCgptCopiesPerImg();
   if (cgptPromptMode === "all") {
     cgptImages.forEach((im, idx) => {
-      if (!im._customPrompt) {
-        im.prompt = shared;
-        const ta = document.getElementById("cgptRowPrompt_" + idx);
-        if (ta && document.activeElement !== ta) ta.value = shared;
+      if (!Array.isArray(im.copyPrompts)) im.copyPrompts = [im.prompt || ""];
+      if (!Array.isArray(im.copyCustom)) im.copyCustom = [Boolean(im._customPrompt)];
+      if (!im._customPrompt) im.prompt = shared;
+      for (let k = 0; k < mult; k++) {
+        if (!im.copyCustom[k]) {
+          im.copyPrompts[k] = shared;
+          const ta = document.getElementById("cgptRowPrompt_" + (idx * mult + k));
+          if (ta && document.activeElement !== ta) ta.value = shared;
+        }
       }
     });
   } else if (cgptPromptMode === "per_batch" && cgptEditBatchNo > 0) {
     cgptImages.forEach((im, idx) => {
       if (Number(im.batch_no || 0) === cgptEditBatchNo) {
+        if (!Array.isArray(im.copyPrompts)) im.copyPrompts = [im.prompt || ""];
+        if (!Array.isArray(im.copyCustom)) im.copyCustom = [];
         im.prompt = shared;
-        const ta = document.getElementById("cgptRowPrompt_" + idx);
-        if (ta && document.activeElement !== ta) ta.value = shared;
+        for (let k = 0; k < mult; k++) {
+          im.copyPrompts[k] = shared;
+          im.copyCustom[k] = false;
+          const ta = document.getElementById("cgptRowPrompt_" + (idx * mult + k));
+          if (ta && document.activeElement !== ta) ta.value = shared;
+        }
       }
     });
   }
@@ -6556,7 +6634,7 @@ function applyCgptSharedPromptToAllRows() {
     cgptRotateRaw = document.getElementById("cgptPrompt").value || "";
     _saveRotateRaw(_cgptRotateStorageKey(), cgptRotateRaw);
     if (!_getCgptRotateList().length) { alert("Hãy dán các Prompt luân phiên (cách nhau 1 dòng trống) vào ô phía trên trước."); return; }
-    cgptImages.forEach(im => { im._customPrompt = false; });
+    cgptImages.forEach(im => { im._customPrompt = false; im.copyCustom = []; });
     _applyCgptRotateToDraftRows(true);
     return;
   }
@@ -6572,18 +6650,30 @@ function applyCgptSharedPromptToAllRows() {
     }).catch(e => alert(e.message));
     return;
   }
+  const mult = _getCgptCopiesPerImg();
   cgptImages.forEach((im, idx) => {
     im.prompt = shared;
     im._customPrompt = false;
-    const ta = document.getElementById("cgptRowPrompt_" + idx);
-    if (ta) ta.value = shared;
+    im.copyPrompts = Array(mult).fill(shared);
+    im.copyCustom = Array(mult).fill(false);
+    for (let k = 0; k < mult; k++) {
+      const ta = document.getElementById("cgptRowPrompt_" + (idx * mult + k));
+      if (ta) ta.value = shared;
+    }
   });
 }
 
-function onCgptDraftPromptChange(idx, val) {
-  if (!cgptImages[idx]) return;
-  cgptImages[idx].prompt = val;
-  cgptImages[idx]._customPrompt = true;
+function onCgptDraftPromptChange(imgIdx, copyIdx, val) {
+  const im = cgptImages[imgIdx];
+  if (!im) return;
+  if (!Array.isArray(im.copyPrompts)) im.copyPrompts = [im.prompt || ""];
+  if (!Array.isArray(im.copyCustom)) im.copyCustom = [Boolean(im._customPrompt)];
+  im.copyPrompts[copyIdx] = val;
+  im.copyCustom[copyIdx] = true;
+  if (copyIdx === 0) {
+    im.prompt = val;
+    im._customPrompt = true;
+  }
 }
 
 async function onCgptServerPromptBlur(taskId, val) {
@@ -6757,6 +6847,12 @@ function setCgptEngine(eng) {
     if (lb0) lb0.textContent = nextEng === "flow" ? "Nhật ký tạo ảnh Google Flow sẽ hiện trực tiếp tại đây..." : "Nhật ký tạo ảnh ChatGPT Plus sẽ hiện trực tiếp tại đây...";
     if (typeof renderCgptImages === "function") renderCgptImages();
   }
+  const copiesSel = document.getElementById("cgptCopiesPerImg");
+  if (copiesSel) {
+    let savedCopies = "1";
+    try { savedCopies = localStorage.getItem(_cgptCopiesStorageKey()) || "1"; } catch (e) {}
+    copiesSel.value = ["1", "2", "3"].includes(savedCopies) ? savedCopies : "1";
+  }
   if (el) {
     el.placeholder = cgptEngine === "flow"
       ? "Nhập câu lệnh riêng cho Google Flow (chạy song song độc lập với ChatGPT)..."
@@ -6769,12 +6865,17 @@ function setCgptEngine(eng) {
     }
     if (cgptPromptMode === "all" && !cgptHasServerSession && Array.isArray(cgptImages) && cgptImages.length) {
       const pVal = el.value || "";
-      cgptImages.forEach((im, i) => {
+      const mult = _getCgptCopiesPerImg();
+      cgptImages.forEach(im => {
         im.prompt = pVal;
-        const rta = document.getElementById("cgptRowPrompt_" + i);
-        if (rta) rta.value = pVal;
+        im.copyPrompts = Array(mult).fill(pVal);
+        im.copyCustom = Array(mult).fill(false);
       });
     }
+  }
+  if (!cgptHasServerSession) {
+    updateCgptModeHintAndBatches();
+    if (typeof renderCgptImages === "function") renderCgptImages();
   }
   if (typeof renderCgptSavedPrompts === "function") renderCgptSavedPrompts();
   _updateCgptConnBadge();
@@ -6915,6 +7016,9 @@ function renderCgptImages() {
   const pill = document.getElementById("cgptImgCount");
   const btn = document.getElementById("startCgptBtn");
   const n = cgptImages.length;
+  const mult = _getCgptCopiesPerImg();
+  const totalImgs = n * mult;
+  const engLabel = cgptEngine === "flow" ? "Flow" : "ChatGPT";
   if (!n) {
     if (pill) { pill.textContent = "0 ảnh"; pill.className = "pill"; }
     if (btn) btn.textContent = "▶ Bắt đầu tạo ảnh";
@@ -6923,32 +7027,39 @@ function renderCgptImages() {
     }
     return;
   }
-  if (pill) { pill.textContent = `${n} ảnh`; pill.className = "pill ok"; }
-  if (btn) btn.textContent = `▶ Tạo ${n} ảnh ChatGPT`;
+  if (pill) { pill.textContent = mult > 1 ? `${n} ảnh × ${mult} = ${totalImgs} lượt` : `${n} ảnh`; pill.className = "pill ok"; }
+  if (btn) btn.textContent = mult > 1 ? `▶ Tạo ${totalImgs} ảnh ${engLabel} (×${mult})` : `▶ Tạo ${totalImgs} ảnh ${engLabel}`;
   if (!tbody) return;
-  tbody.innerHTML = cgptImages.map((img, i) => `
+  const rows = _buildCgptDraftRows();
+  tbody.innerHTML = rows.map(r => {
+    const img = r.img;
+    const copyTag = r.mult > 1
+      ? `<span style="display:inline-block; padding:1px 6px; border-radius:999px; font-size:10.5px; font-weight:700; margin-left:4px; background:${r.copyIdx === 0 ? 'rgba(52,211,153,0.16); color:#6ee7b7; border:1px solid rgba(52,211,153,0.35)' : 'rgba(251,191,36,0.16); color:#fcd34d; border:1px solid rgba(251,191,36,0.35)'};">Lần ${r.copyIdx + 1}/${r.mult}</span>`
+      : "";
+    return `
     <tr>
-      <td class="qt-idx">${i + 1}</td>
+      <td class="qt-idx">${r.flatIdx + 1}</td>
       <td>
         <img class="qt-thumb" loading="lazy" src="/api/image?path=${encodeURIComponent(img.path)}" alt="" onclick="previewFullImage('${encodeURIComponent(img.path)}','${encodeURIComponent(img.name)}')" title="Bấm xem ảnh gốc phóng to" />
       </td>
       <td>
         <div class="qt-fname" title="${escapeHtml(img.name)}">${escapeHtml(img.name)}</div>
-        <div class="qt-sub">Ảnh gốc #${i + 1}</div>
-        ${_batchBadgeHtml(img.batch_no, img.rotate_slot)}
+        <div class="qt-sub">Ảnh gốc #${r.imgIdx + 1}${copyTag}</div>
+        ${_batchBadgeHtml(r.batch_no, r.rotate_slot)}
       </td>
       <td>
-        <textarea id="cgptRowPrompt_${i}" class="qt-prompt" rows="3" oninput="onCgptDraftPromptChange(${i}, this.value)" placeholder="Nhập prompt riêng cho ảnh này (để trống = dùng prompt chung ở trên)...">${escapeHtml(img.prompt || "")}</textarea>
+        <textarea id="cgptRowPrompt_${r.flatIdx}" class="qt-prompt" rows="3" oninput="onCgptDraftPromptChange(${r.imgIdx}, ${r.copyIdx}, this.value)" placeholder="Nhập prompt riêng cho ảnh này (để trống = dùng prompt chung ở trên)...">${escapeHtml(r.prompt || "")}</textarea>
       </td>
       <td><span class="qt-status-pill st-pending">⏳ Chờ chạy</span></td>
       <td style="color:var(--muted); font-size:11px;">Chưa tạo</td>
       <td>
         <div class="qt-act-btns">
-          <button class="qt-act-btn del" title="Bỏ dòng này" onclick="removeCgptImage(${i})">✕</button>
+          <button class="qt-act-btn del" title="${r.mult > 1 ? `Bỏ ảnh #${r.imgIdx + 1} (cả ${r.mult} lượt)` : 'Bỏ dòng này'}" onclick="removeCgptImage(${r.imgIdx})">✕</button>
         </div>
       </td>
     </tr>
-  `).join("");
+  `;
+  }).join("");
 }
 
 async function browseCgptOutFolder() {
@@ -6972,9 +7083,10 @@ async function startCgptBatch() {
     _saveRotateRaw(_cgptRotateStorageKey(), cgptRotateRaw);
     _applyCgptRotateToDraftRows(false);
   }
+  const draftRows = _buildCgptDraftRows();
   const rotList = cgptPromptMode === "rotate" ? _getCgptRotateList() : [];
   const prompt = cgptPromptMode === "rotate" ? (rotList[0] || "") : (document.getElementById("cgptPrompt").value || "").trim();
-  const hasRowPrompt = cgptImages.some(im => (im.prompt || "").trim());
+  const hasRowPrompt = draftRows.some(r => (r.prompt || "").trim());
   if (!prompt && !hasRowPrompt) { alert("Hãy điền Prompt trước khi chạy."); return; }
   const outDir = (document.getElementById("cgptOutFolder").value || "").trim();
   if (!outDir) { alert("Hãy chọn thư mục lưu ảnh kết quả."); return; }
@@ -6989,7 +7101,7 @@ async function startCgptBatch() {
     cgptTableKey = "";
     const autoRetryEl = document.getElementById("cgptAutoRetryEnd");
     await api("/api/cgpt/start", {
-      images: cgptImages.map(im => ({ path: im.path, name: im.name, prompt: (im.prompt || "").trim() || prompt, batch_no: im.batch_no || 0 })),
+      images: draftRows.map(r => ({ path: r.img.path, name: r.img.name, prompt: (r.prompt || "").trim() || prompt, batch_no: r.batch_no || 0 })),
       prompt,
       output_dir: outDir,
       delay_sec: Number(document.getElementById("cgptDelaySec").value || 10),
@@ -7247,8 +7359,9 @@ async function pollCgptStatus() {
         cgptStartBtn.disabled = false;
         const pendN = (s.items || []).filter(it => it.status === "pending").length;
         window._cgptServerPendingCount = pendN;
-        cgptStartBtn.textContent = cgptImages.length
-          ? `▶ Tạo ${cgptImages.length} ảnh 4K`
+        const draftTotal = cgptImages.length * _getCgptCopiesPerImg();
+        cgptStartBtn.textContent = draftTotal
+          ? `▶ Tạo ${draftTotal} ảnh ${cgptEngine === "flow" ? "Flow" : "4K"}`
           : (pendN > 0 ? `▶ Chạy tiếp (${pendN} ảnh còn lại)` : "▶ Bắt đầu tạo ảnh");
       }
       if (pauseBtn) pauseBtn.classList.add("hidden");
